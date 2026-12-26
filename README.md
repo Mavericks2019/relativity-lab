@@ -20,6 +20,16 @@
 .\.venv\Scripts\python.exe visualize_past_light_cone_3d.py
 ```
 
+## 直边包围盒的具体反例
+
+[交互式反例网页](curved_edge_counterexample.html)、[高清图](figures/curved_edge_outside_bbox.png) 和 [矢量图](figures/curved_edge_outside_bbox.pdf) 展示了真实曲边越过 $T^-$ 直边三角形的轴对齐包围盒。
+
+取 $\boldsymbol\beta=(0.8,0,0)$，并令 $B_1=(0.8,-25/36,1)$、$B_2=(0.8,25/36,1)$、$B_3=(0.6,0,1)$。$B_1B_2$ 的两个端点投影都满足 $u=P_x/P_z=-5/27$，中点的真实光锥交点却满足 $u=0$。因此直边三角形包围盒的右边界是 $u=-5/27$，真实曲边向外越过 $5/27$。在焦距 162 像素时，这个越界正好是 30 像素。
+
+```powershell
+.\.venv\Scripts\python.exe curved_edge_counterexample.py
+```
+
 ## 运行
 
 Windows 双击 `run.bat`。需要 Python 3.11 和支持 OpenGL 4.5 的显卡驱动。启动器优先使用本目录的 `.venv`，缺少环境或依赖时会在这里创建和安装。无需启动项目的 Web 服务。

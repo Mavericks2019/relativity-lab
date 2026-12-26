@@ -221,29 +221,38 @@ def write_html(g: dict[str, np.ndarray]) -> None:
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Past-light-cone triangle in 2+1 spacetime</title>
 <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
-<style>html,body{{margin:0;height:100%;font-family:system-ui,sans-serif;background:#fff;color:#18324b}}#plot{{width:100%;height:calc(100vh - 66px)}}header{{height:66px;box-sizing:border-box;padding:10px 18px;border-bottom:1px solid #d5e1e5}}h1{{font-size:18px;margin:0 0 3px}}p{{font-size:12px;margin:0;color:#566d79}}</style></head>
-<body><header><h1>Past-light-cone intersection of a translating triangle</h1><p>2+1 spacetime view. The material y coordinate is dropped. Drag to rotate, scroll to zoom, and use the camera button to save a screenshot.</p></header><div id="plot"></div>
+<style>html,body{{margin:0;height:100%;font-family:system-ui,sans-serif;background:#0b1320;color:#eef6ff}}#plot{{width:100%;height:calc(100vh - 70px)}}header{{height:70px;box-sizing:border-box;padding:11px 20px;background:#101d2e;border-bottom:1px solid #334b65}}h1{{font-size:19px;margin:0 0 4px;color:#f4f8fc}}p{{font-size:12px;margin:0;color:#aabacc}}</style></head>
+<body><header><h1>Past-light-cone intersection of a translating triangle</h1><p>2+1 spacetime view. Bright cyan is the exact curved intersection between the translucent T⁻ and T⁺ triangles. Drag to rotate and use the camera button to save a screenshot.</p></header><div id="plot"></div>
 <script>
 const D={data_json};
-const blue='#18324b', gold='#b5710b', teal='#087f7b', green='#25745d';
+const blue='#7ea6ff', gold='#ffc45c', teal='#36e3c6', green='#59d6a3', cone='#93a9bd';
 function xyz(rows){{return {{x:rows.map(p=>p[0]),y:rows.map(p=>p[1]),z:rows.map(p=>p[2])}};}}
 const traces=[];
-traces.push({{type:'surface',x:D.cone.x,y:D.cone.z,z:D.cone.t,opacity:.18,showscale:false,colorscale:[[0,'#b9cbd6'],[1,'#b9cbd6']],name:'past light cone',hoverinfo:'skip'}});
-function tri(name, rows, color, opacity, dash){{const q=xyz(rows);return {{type:'mesh3d',x:q.x,y:q.y,z:q.z,i:[0],j:[1],k:[2],color:color,opacity:opacity,name:name,flatshading:true,contour:{{show:true,color:color,width:4}},hovertemplate:name+'<extra></extra>'}};}}
-traces.push(tri('B triangle at t=0',D.B,green,.28,'dash'));
-traces.push(tri('T^- straight vertex triangle',D.P,blue,.32,'solid'));
-traces.push(tri('T^+ tangent-support triangle',D.Q,gold,.28,'dash'));
-const q=xyz(D.true); traces.push({{type:'mesh3d',x:q.x,y:q.y,z:q.z,i:D.tri.map(t=>t[0]),j:D.tri.map(t=>t[1]),k:D.tri.map(t=>t[2]),color:teal,opacity:.72,name:'exact curved intersection',hoverinfo:'skip'}});
-for (const e of D.edges) {{const q=xyz(e);traces.push({{type:'scatter3d',mode:'lines',x:q.x,y:q.y,z:q.z,line:{{color:'#075f5b',width:6}},name:'exact curved boundary',showlegend:false,hoverinfo:'skip'}});}}
-const wc=['#bf4b55','#8d4a9e','#cf6b28'];
-for (let i=0;i<3;i++){{const q=xyz(D.world[i]);traces.push({{type:'scatter3d',mode:'lines',x:q.x,y:q.y,z:q.z,line:{{color:wc[i],width:7}},name:'W'+(i+1)+' worldline',hoverinfo:'skip'}});}}
-function points(rows,name,color,symbol,text){{const q=xyz(rows);return {{type:'scatter3d',mode:'markers+text',x:q.x,y:q.y,z:q.z,text:text,textposition:'top center',marker:{{size:5,color:color,symbol:symbol,line:{{color:'#fff',width:1}}}},name:name,hovertemplate:name+'<br>x=%{{x:.3f}}<br>z=%{{y:.3f}}<br>t=%{{z:.3f}}<extra></extra>'}};}}
+traces.push({{type:'surface',x:D.cone.x,y:D.cone.z,z:D.cone.t,opacity:.12,showscale:false,colorscale:[[0,cone],[1,cone]],name:'past light cone',hoverinfo:'skip'}});
+function tri(name, rows, color, opacity){{const q=xyz(rows);return {{type:'mesh3d',x:q.x,y:q.y,z:q.z,i:[0],j:[1],k:[2],color:color,opacity:opacity,name:name,flatshading:true,contour:{{show:true,color:color,width:3}},lighting:{{ambient:.85,diffuse:.65,specular:.15}},hovertemplate:name+'<extra></extra>'}};}}
+function edge(rows,color,name,dash='solid',width=5){{const q=xyz(rows);return {{type:'scatter3d',mode:'lines',x:q.x,y:q.y,z:q.z,line:{{color:color,width:width,dash:dash}},name:name,hoverinfo:'skip'}};}}
+traces.push(tri('B triangle at t=0',D.B,green,.08));
+traces.push(edge([...D.B,D.B[0]],green,'B triangle at t=0','dash',5));
+traces.push(tri('T^- straight vertex triangle',D.P,blue,.12));
+traces.push(edge([...D.P,D.P[0]],blue,'T^- straight vertex triangle','dash',6));
+traces.push(tri('T^+ tangent-support triangle',D.Q,gold,.12));
+traces.push(edge([...D.Q,D.Q[0]],gold,'T^+ tangent-support triangle','dash',6));
+const q=xyz(D.true); traces.push({{type:'mesh3d',x:q.x,y:q.y,z:q.z,i:D.tri.map(t=>t[0]),j:D.tri.map(t=>t[1]),k:D.tri.map(t=>t[2]),color:teal,opacity:.88,name:'exact curved intersection',lighting:{{ambient:.9,diffuse:.75,specular:.1}},hoverinfo:'skip'}});
+for (const e of D.edges) {{traces.push(edge(e,teal,'exact curved boundary','solid',9));}}
+const wc=['#f08c9b','#c39bff','#ffad68'];
+for (let i=0;i<3;i++){{const q=xyz(D.world[i]);traces.push({{type:'scatter3d',mode:'lines',x:q.x,y:q.y,z:q.z,line:{{color:wc[i],width:4}},opacity:.75,name:'W'+(i+1)+' worldline',hoverinfo:'skip'}});}}
+function points(rows,name,color,symbol,text){{const q=xyz(rows);return {{type:'scatter3d',mode:'markers+text',x:q.x,y:q.y,z:q.z,text:text,textposition:'top center',marker:{{size:6,color:color,symbol:symbol,line:{{color:'#f4f8fc',width:1}}}},name:name,hovertemplate:name+'<br>x=%{{x:.3f}}<br>z=%{{y:.3f}}<br>t=%{{z:.3f}}<extra></extra>'}};}}
+function label(rows,text,color){{const q=xyz([rows]);return {{type:'scatter3d',mode:'text',x:q.x,y:q.y,z:q.z,text:[text],textfont:{{color:color,size:14}},showlegend:false,hoverinfo:'skip'}};}}
 traces.push(points(D.B,'B_i at t=0',green,'circle',['B1','B2','B3']));
 traces.push(points(D.P,'P_i^- observed events',blue,'circle',['P1^-','P2^-','P3^-']));
 traces.push(points(D.Q,'P_i^+ support events',gold,'diamond',['P1^+','P2^+','P3^+']));
-traces.push({{type:'scatter3d',mode:'markers+text',x:[0],y:[0],z:[0],text:['observer O'],textposition:'top right',marker:{{size:7,color:'#bf4b55'}},name:'observer',hoverinfo:'skip'}});
-const layout={{margin:{{l:0,r:0,t:0,b:0}},paper_bgcolor:'#fff',plot_bgcolor:'#fff',scene:{{xaxis:{{title:'x (retained spatial coordinate)',gridcolor:'#d5e1e5',zerolinecolor:'#a8bac4'}},yaxis:{{title:'z (depth)',gridcolor:'#d5e1e5',zerolinecolor:'#a8bac4'}},zaxis:{{title:'t (emission time)',gridcolor:'#d5e1e5',zerolinecolor:'#a8bac4'}},aspectmode:'manual',aspectratio:{{x:1,y:1.25,z:1.15}},camera:{{eye:{{x:1.55,y:1.35,z:1.25}}}}}},legend:{{bgcolor:'rgba(255,255,255,.82)',font:{{size:12}}}},showlegend:true}};
-Plotly.newPlot('plot',traces,layout,{{responsive:true,displaylogo:false,modeBarButtonsToAdd:['resetCameraDefault3d']}});
+traces.push(label(D.B.map(p=>p).reduce((a,p)=>[a[0]+p[0]/3,a[1]+p[1]/3,a[2]+p[2]/3],[0,0,0]),'B at t=0',green));
+traces.push(label(D.P.map(p=>p).reduce((a,p)=>[a[0]+p[0]/3,a[1]+p[1]/3,a[2]+p[2]/3],[0,0,0]),'T⁻',blue));
+traces.push(label(D.Q.map(p=>p).reduce((a,p)=>[a[0]+p[0]/3,a[1]+p[1]/3,a[2]+p[2]/3],[0,0,0]),'T⁺',gold));
+traces.push(label([0,0,0],'observer O','#ff8091'));
+const axis={{titlefont:{{color:'#e3edf7'}},tickfont:{{color:'#b7c8d9'}},gridcolor:'#2c4057',zerolinecolor:'#6a8199',linecolor:'#6a8199',showbackground:true,backgroundcolor:'#0f1b2b'}};
+const layout={{margin:{{l:0,r:0,t:0,b:0}},paper_bgcolor:'#0b1320',plot_bgcolor:'#0b1320',font:{{color:'#e8f1f8'}},scene:{{bgcolor:'#0b1320',xaxis:{{...axis,title:'x · retained spatial coordinate',range:[-3.0,2.7]}},yaxis:{{...axis,title:'z · depth',range:[0,6.0]}},zaxis:{{...axis,title:'t · emission time',range:[-6.2,.35]}},aspectmode:'manual',aspectratio:{{x:1,y:1.25,z:1.10}},camera:{{eye:{{x:1.6,y:1.55,z:1.0}},projection:{{type:'perspective'}}}}}},legend:{{bgcolor:'rgba(10,22,37,.90)',bordercolor:'#466079',borderwidth:1,font:{{size:12,color:'#e8f1f8'}},x:.01,y:.99}},showlegend:true}};
+Plotly.newPlot('plot',traces,layout,{{responsive:true,displaylogo:false,toImageButtonOptions:{{format:'png',filename:'past_light_cone_3d',scale:2}},modeBarButtonsToAdd:['resetCameraDefault3d']}});
 </script></body></html>'''
     (ROOT / "past_light_cone_3d.html").write_text(html, encoding="utf-8")
 
