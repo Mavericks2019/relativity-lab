@@ -1,0 +1,5 @@
+NVIDIA GeForce RTX 4070/PCIe/SSE2 (3456, 1998) panel (1080, 1080) dense linear curved 601 frames, 120.0 fps, p95 8.767 ms, p95 before cap 5.044 ms
+NVIDIA GeForce RTX 4070/PCIe/SSE2 (3456, 1998) panel (1080, 1080) dense coordinate curved 597 frames, 119.4 fps, p95 8.778 ms, p95 before cap 8.539 ms
+NVIDIA GeForce RTX 4070/PCIe/SSE2 (3456, 1998) panel (1080, 1080) dense proper curved 467 frames, 93.3 fps, p95 13.537 ms, p95 before cap 13.528 ms
+NVIDIA GeForce RTX 4070/PCIe/SSE2 (3456, 1998) panel (1080, 1080) dense spin curved 601 frames, 120.0 fps, p95 8.667 ms, p95 before cap 3.815 ms
+NVIDIA GeForce RTX 4070/PCIe/SSE2 (3456, 1998) panel (1080, 1080) dense combined curved 601 frames, 120.0 fps, p95 8.675 ms, p95 before cap 3.299 ms

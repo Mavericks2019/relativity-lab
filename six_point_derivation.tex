@@ -1,0 +1,323 @@
+\documentclass[11pt]{article}
+
+\usepackage[a4paper,margin=25mm]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+\graphicspath{{paper_figures/}{./}}
+\definecolor{Navy}{HTML}{18324B}
+\definecolor{Teal}{HTML}{087F7B}
+\definecolor{Gold}{HTML}{B5710B}
+\definecolor{Muted}{HTML}{566D79}
+\hypersetup{colorlinks=true,linkcolor=Teal,urlcolor=Teal}
+\captionsetup{font=small,labelfont=bf,textfont=it}
+\newcommand{\vct}[1]{\bm{#1}}
+\newcommand{\R}{\mathbb{R}}
+
+\title{From Three Observed Vertices to the Curved Past-Light-Cone Triangle}
+\author{Six-point derivation notes for the Relativity Lab}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This note uses a deliberately direct description of the construction. The observer
+receives one photograph at time zero. The three known vertex events are
+$(\vct p_i,t_i)$, while $(\vct b_i,0)$ are the simultaneous positions of the
+same material vertices at observer time zero. The same barycentric parameter
+labels a material point in both descriptions. The exact past-light-cone image
+is a curved two-dimensional surface in four-dimensional space-time. The first
+triangle is obtained by joining the three observed vertices with straight
+edges. The second triangle is obtained from a tangent estimate of the emission
+time. For uniform translation, concavity of the emission-time function proves
+that the exact surface lies between these two affine triangles. Their six
+spatial vertices form a conservative candidate envelope.
+\end{abstract}
+
+\section{Notation and physical meaning}
+
+The speed of light is set to one. The observer receives the photograph at
+coordinate time $0$ and is located at the spatial origin. A photon emitted at
+an event $(\vct p,t)$ reaches the observer when
+\begin{equation}
+  \|\vct p\|=-t, \qquad t<0.
+  \label{eq:lightcone}
+\end{equation}
+
+The three observed vertex events are
+\begin{equation}
+  (\vct p_1,t_1),\qquad (\vct p_2,t_2),\qquad (\vct p_3,t_3).
+  \label{eq:observedvertices}
+\end{equation}
+Their emission times are generally different. Their arrival time is the same,
+namely zero.
+
+The object translates at a constant velocity $\vct v$ with
+$\|\vct v\|<1$. The same three material vertices, extended along their
+world-lines to time zero, have the simultaneous reference positions
+\begin{equation}
+  (\vct b_1,0),\qquad (\vct b_2,0),\qquad (\vct b_3,0).
+  \label{eq:referencevertices}
+\end{equation}
+Uniform translation gives the relation
+\begin{equation}
+  \vct p_i=\vct b_i+\vct v t_i,
+  \qquad
+  \vct b_i=\vct p_i-\vct v t_i.
+  \label{eq:worldlinerelation}
+\end{equation}
+The $\vct b_i$ are reference positions on the observer's time-zero slice.
+They are not the events seen in the photograph.
+
+\section{One barycentric parameter for one material point}
+
+Let
+\begin{equation}
+  \lambda_i\geq 0, \qquad \lambda_1+\lambda_2+\lambda_3=1
+  \label{eq:barycentric}
+\end{equation}
+be the barycentric coordinates of one fixed material point. Its reference
+position on the time-zero slice is
+\begin{equation}
+  \vct b(\lambda)=
+  \lambda_1\vct b_1+\lambda_2\vct b_2+\lambda_3\vct b_3.
+  \label{eq:referencepoint}
+\end{equation}
+
+The true emission time $t(\lambda)$ is found from the past-light-cone
+condition. At time $t$ this material point is at
+$\vct b(\lambda)+\vct v t$, so
+\begin{equation}
+  \left\|\vct b(\lambda)+\vct v t(\lambda)\right\|=-t(\lambda).
+  \label{eq:exacttime}
+\end{equation}
+The observed spatial position is then
+\begin{equation}
+  \vct p(\lambda)=
+  \vct b(\lambda)+\vct v t(\lambda).
+  \label{eq:exactposition}
+\end{equation}
+Consequently,
+\begin{equation}
+  \Phi(\lambda)=\bigl(\vct p(\lambda),t(\lambda)\bigr)
+  \label{eq:worldsheetintersection}
+\end{equation}
+is a two-dimensional surface in four-dimensional space-time. It is the
+intersection of the moving triangle's world-sheet with the observer's past
+light cone. The same $\lambda$ labels the same material point throughout this
+mapping.
+
+\section{The first triangle is the straight-edge approximation}
+
+The three observed four-dimensional vertices determine an affine triangle
+\begin{equation}
+  \Phi_{\mathrm{straight}}(\lambda)
+  =
+  \sum_{i=1}^3\lambda_i(\vct p_i,t_i).
+  \label{eq:first4dtriangle}
+\end{equation}
+Its spatial part is
+\begin{equation}
+  \vct p_{\mathrm{straight}}(\lambda)
+  =
+  \sum_{i=1}^3\lambda_i\vct p_i,
+  \label{eq:firstspatialtriangle}
+\end{equation}
+and its time part is
+\begin{equation}
+  t_{\mathrm{straight}}(\lambda)
+  =
+  \sum_{i=1}^3\lambda_i t_i.
+  \label{eq:firsttimetriangle}
+\end{equation}
+This is exactly the operation performed by an ordinary straight-edge
+triangle rasterizer. The three vertex events are exact. The interior is a
+linear interpolation and generally differs from the true past-light-cone
+surface in Eq.~\eqref{eq:worldsheetintersection}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.98\linewidth]{straight_triangle_derivation}
+  \caption{The first construction. The three vertex events are known, but the
+  true edges are curved. Connecting the observed vertices gives a straight
+  four-dimensional triangle whose spatial part is shown on the right.}
+  \label{fig:firsttriangle}
+\end{figure}
+
+\section{The second triangle from a tangent emission-time estimate}
+
+The second triangle is an auxiliary safety triangle. It is built from the same
+reference positions $\vct b_i$, but it uses a plane approximation to the
+emission-time function.
+
+Choose a reference point, conveniently the reference-triangle centroid,
+\begin{equation}
+  \vct b_c=\frac{\vct b_1+\vct b_2+\vct b_3}{3}.
+\end{equation}
+Solve Eq.~\eqref{eq:exacttime} at $\vct b_c$ to obtain $t_c$. The tangent
+plane of the emission-time function at this point is
+\begin{equation}
+  \widetilde t(\vct b)=
+  t_c+\nabla t(\vct b_c)\mathbin{\cdot}(\vct b-\vct b_c).
+  \label{eq:tangenttime}
+\end{equation}
+For this uniform-translation model, implicit differentiation of
+Eq.~\eqref{eq:exacttime} gives
+\begin{equation}
+  \nabla t(\vct b_c)=
+  -\frac{\vct b_c+\vct v t_c}
+  {\vct v\mathbin{\cdot}(\vct b_c+\vct v t_c)-t_c}.
+  \label{eq:timegradient}
+\end{equation}
+Evaluate the same tangent plane at the three reference vertices:
+\begin{equation}
+  \widetilde t_i=\widetilde t(\vct b_i),
+  \qquad
+  \widetilde{\vct p}_i=\vct b_i+\vct v\widetilde t_i.
+  \label{eq:supportvertices}
+\end{equation}
+Connecting the three $\widetilde{\vct p}_i$ gives the second spatial triangle,
+\begin{equation}
+  \widetilde{\vct p}(\lambda)=
+  \sum_i\lambda_i\widetilde{\vct p}_i,
+  \qquad
+  \widetilde t(\lambda)=
+  \sum_i\lambda_i\widetilde t_i.
+  \label{eq:secondtriangle}
+\end{equation}
+It is a calculated safety triangle. It is not a second physical snapshot.
+The three vertices are moved by different amounts because the tangent plane
+usually gives different $\widetilde t_i$.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.98\linewidth]{support_triangle_derivation}
+  \caption{The second construction. Along one material edge, the straight
+  interpolation gives a lower emission-time bound, the true curve lies above
+  it, and the tangent-time plane gives an upper bound. In space, the same
+  barycentric parameter produces a straight-edge triangle, a tangent-time
+  safety triangle, and the exact curved image between them.}
+  \label{fig:secondtriangle}
+\end{figure}
+
+\section{Why the time inequality holds}
+
+It is useful to write the positive light-travel time as $s(\vct b)=-t(\vct b)$.
+Solving Eq.~\eqref{eq:exacttime} gives
+\begin{equation}
+  s(\vct b)=
+  \frac{
+  \sqrt{(\vct v\mathbin{\cdot}\vct b)^2
+  +(1-\|\vct v\|^2)\|\vct b\|^2}
+  -\vct v\mathbin{\cdot}\vct b}
+  {1-\|\vct v\|^2}.
+  \label{eq:lighttime}
+\end{equation}
+The square-root term is the square root of a positive-definite quadratic
+form, hence it is convex. Adding the linear term and dividing by the positive
+number $1-\|\vct v\|^2$ preserves convexity. Thus $s$ is convex and
+$t=-s$ is concave.
+
+A concave function lies above its chord interpolation. Therefore,
+\begin{equation}
+  t(\lambda)
+  \geq
+  \sum_i\lambda_i t_i
+  =t_{\mathrm{straight}}(\lambda).
+  \label{eq:lowerboundtime}
+\end{equation}
+A concave function lies below every tangent plane. Therefore,
+\begin{equation}
+  t(\lambda)
+  \leq
+  \widetilde t(\lambda).
+  \label{eq:upperboundtime}
+\end{equation}
+Combining the two inequalities gives
+\begin{equation}
+  t_{\mathrm{straight}}(\lambda)
+  \leq t(\lambda)
+  \leq \widetilde t(\lambda).
+  \label{eq:timebounds}
+\end{equation}
+The bounds apply to every material coordinate $\lambda$, including all three
+edges and the interior. They do not come from sampling only three points. The
+first bound is the chord inequality for the whole convex triangle, while the
+second is the global tangent-plane inequality for this concave time function.
+
+\section{Why six spatial points form a conservative hull}
+
+For a fixed $\lambda$, define
+\begin{equation}
+  \theta(\lambda)=
+  \frac{t(\lambda)-t_{\mathrm{straight}}(\lambda)}
+  {\widetilde t(\lambda)-t_{\mathrm{straight}}(\lambda)},
+  \qquad 0\leq\theta\leq1,
+\end{equation}
+when the denominator is nonzero. If the two bounds are equal, the exact point
+already lies on both affine constructions.
+
+Because the spatial position is affine in time,
+\begin{equation}
+  \vct p(\lambda)
+  =(1-\theta)\vct p_{\mathrm{straight}}(\lambda)
+  +\theta\widetilde{\vct p}(\lambda).
+  \label{eq:segmentbetween}
+\end{equation}
+The two endpoint positions are barycentric combinations of their respective
+three vertices. Consequently,
+\begin{equation}
+  \vct p(\lambda)
+  =
+  \sum_i(1-\theta)\lambda_i\mathbf p_i
+  +
+  \sum_i\theta\lambda_i\widetilde{\mathbf p}_i.
+  \label{eq:convexcombination}
+\end{equation}
+All six coefficients are nonnegative and sum to one. Hence every point of the
+true curved image, including its edges, belongs to
+\begin{equation}
+  \operatorname{conv}\left\{
+  \mathbf p_1,\mathbf p_2,\mathbf p_3,
+  \widetilde{\mathbf p}_1,\widetilde{\mathbf p}_2,\widetilde{\mathbf p}_3
+  \right\}.
+  \label{eq:sixpointshull}
+\end{equation}
+The true boundary need not lie on the outer boundary of this hull. The hull is
+an outer candidate region. A fragment shader still evaluates the exact
+light-cone equation and discards pixels that do not belong to the true image.
+
+\section{Plain-language algorithm}
+
+For a uniform translating triangle, the construction can be stated without
+additional terminology.
+\begin{enumerate}
+  \item Start with the three observed vertex events $(\mathbf p_i,t_i)$ at
+  observer time zero.
+  \item Recover the three simultaneous reference positions using
+  $\mathbf b_i=\mathbf p_i-\mathbf v t_i$.
+  \item Use the same barycentric coordinate $\lambda$ to describe any
+  material point on the reference triangle.
+  \item Solve the past-light-cone equation for that material point to obtain
+  its exact emission time and observed position.
+  \item Connect the three observed vertices directly. This is the first
+  straight-edge triangle.
+  \item At one reference point, build the tangent plane of emission time,
+  evaluate it at the three vertices, and move those vertices by their three
+  estimated times. This is the second safety triangle.
+  \item Use the six spatial vertices for a conservative candidate region, then
+  perform the exact per-pixel test inside that region.
+\end{enumerate}
+
+The derivation depends on constant velocity and the convexity of the
+light-travel-time function. A rotating or accelerated object requires a new
+bound and should not reuse this proof without further analysis.
+
+\end{document}

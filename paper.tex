@@ -1,0 +1,538 @@
+\documentclass[11pt]{article}
+
+\usepackage[a4paper,margin=25mm]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs,array}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+\graphicspath{{paper_figures/}{./}}
+\definecolor{Navy}{HTML}{18324B}
+\definecolor{Teal}{HTML}{087F7B}
+\definecolor{Gold}{HTML}{B5710B}
+\definecolor{Muted}{HTML}{566D79}
+\hypersetup{colorlinks=true,linkcolor=Teal,citecolor=Teal,urlcolor=Teal}
+\captionsetup{font=small,labelfont=bf,textfont=it}
+\newcommand{\vct}[1]{\bm{#1}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+\title{Conservative GPU Rasterization of Rotating Triangle Meshes on the Past Light Cone}
+\author{Research draft prepared from the Relativity Lab prototype}
+\date{December 2026 --- first English draft}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A photograph of a moving object is not obtained by applying a single spatial
+transformation to a mesh. Each material point contributes an event on the
+observer's past light cone, and different points on one triangle generally
+emit at different times. For steady rotation, a projected triangle can become
+a curved region and one viewing ray can intersect the same material triangle
+more than once. This paper presents a triangle-organized GPU rasterization
+path for this problem. A geometry stage computes a conservative screen-space
+candidate rectangle, while a fragment stage solves the exact inverse
+intersection for the current motion model and selects the nearest valid root.
+For constant-velocity translation we derive a six-point convex bound from the
+convexity of the light-travel-time function. Rotation uses a separate arc
+envelope and numerical root isolation; the six-point translation bound is not
+reused for rotation. Coordinate acceleration, Born-rigid proper acceleration,
+and translation combined with steady rotation are also implemented. On an
+RTX 4070, the curved path is faster than a GLSL software BVH baseline for
+medium and dense meshes, while a low-face-count cube is near the crossover.
+An independent double-precision CPU reference found no false positives,
+false negatives, or wrong nearest layers in three low-resolution rotation
+scenes. The current results are a research prototype and do not claim a
+general proof of correctness for all meshes, speeds, or grazing cases.
+\end{abstract}
+
+\paragraph{Keywords} special relativity, past light cone, relativistic
+rendering, curved rasterization, conservative rasterization, GPU geometry,
+rotating rigid body.
+
+\section{Introduction}
+
+The visual appearance of a relativistically moving object is determined by
+light-travel time. A camera receiving a photograph at one event samples each
+material point at the intersection of its world-line with the camera's past
+light cone. The familiar Lorentz contraction is therefore not, by itself, a
+complete rendering operation. A vertex-only implementation transforms three
+vertices and asks ordinary rasterization to interpolate a straight triangle.
+That approximation can be visibly wrong even for uniform motion. Under
+rotation, the error is larger because the points along one edge have different
+emission times and therefore different rotation angles.
+
+The goal of this work is an interactive implementation for triangle meshes.
+The target is a useful separation of geometric accuracy and GPU cost. The
+proposed path is organized by triangles, like a conventional rasterizer, but
+uses a conservative envelope to find candidate pixels and performs a
+motion-aware intersection in the fragment shader. A GLSL software BVH path is
+used as a reference implementation, without hardware ray-tracing cores.
+
+The contributions of this draft are as follows.
+\begin{enumerate}
+  \item We derive a six-point conservative bound for a triangle under the
+  constant-velocity translation model. The derivation makes clear which three
+  points are emitted vertices and which three points are support points from a
+  tangent plane.
+  \item We give a separate arc-based envelope for steady rotation. Each short
+  vertex arc is bounded by its two endpoints and the intersection of its
+  endpoint tangents. The fragment stage isolates multiple roots of the
+  rotating plane equation and chooses the nearest valid material point.
+  \item We implement the construction in OpenGL 4.5 shaders and compare it
+  with vertex-only rendering, hardware tessellation, and a software BVH ray
+  path. The experiments include a fixed-shape triangle-count sweep and an
+  independent CPU validation.
+\end{enumerate}
+
+The six-point construction is an important scope boundary. It is a conservative
+bound derived for constant-velocity translation. It is not the envelope used
+for steady rotation. Rotation requires a different geometric bound and a
+different root solver. A second, related six-control-point construction appears
+for a special Born-rigid acceleration case in Section~\ref{sec:acceleration};
+those control points should not be confused with the translation bound.
+
+\section{Observation model}\label{sec:model}
+
+We use an inertial camera at the origin looking along $+z$, with $c=1$.
+The receiver event is $(T,\vct{0})$. A pixel defines a unit direction
+$\vct d$. A point on the past light cone is
+\begin{equation}
+  t_e=T-s, \qquad \vct p=s\vct d, \qquad s>0,
+  \label{eq:pastcone}
+\end{equation}
+where $s$ is both the light-travel distance and the camera-space ray
+parameter. Figure~\ref{fig:cone} shows the construction in a space-time
+sketch. The material coordinate of the event is obtained by applying the
+inverse motion map.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.92\linewidth]{past_light_cone}
+  \caption{A received image samples world-lines at their intersections with
+  the observer's past light cone. The three events need not be simultaneous in
+  the object's material frame.}
+  \label{fig:cone}
+\end{figure}
+
+For a triangle with material vertices $\vct q_1,\vct q_2,\vct q_3$, define
+the rest-frame plane by
+\begin{equation}
+  \vct n\mathbin{\cdot}\vct q=h,
+  \qquad \vct q=\lambda_1\vct q_1+\lambda_2\vct q_2+\lambda_3\vct q_3,
+  \qquad \lambda_i\geq 0,\quad \sum_i\lambda_i=1.
+  \label{eq:plane}
+\end{equation}
+The exact fragment operation is therefore not ``interpolate three projected
+vertices''. It is
+\begin{enumerate}
+  \item reconstruct $\vct d$ from the pixel center;
+  \item find every root $s$ for which the inverse motion coordinate
+  $\vct q(s)$ satisfies Eq.~\eqref{eq:plane};
+  \item reject roots outside the motion interval or triangle barycentric
+  domain; and
+  \item keep the smallest valid $s$ and write the corresponding depth.
+\end{enumerate}
+The nearest-root rule matters because a rotating triangle can fold in the
+image and a single ray can meet one material face at multiple emission times.
+
+\section{Constant-velocity translation}\label{sec:linear}
+
+\subsection{Emission map}
+
+Let $\vct B$ denote a material point's simultaneous camera-frame position at
+the receiver time. For a rest-frame mesh moving at velocity $\vct\beta$,
+$\vct B$ includes the usual Lorentz contraction along $\vct\beta$. The
+emission event of this point is
+\begin{equation}
+  \vct P(\vct B)=\vct B-\vct\beta s(\vct B),
+  \qquad \|\vct B-\vct\beta s\|=s.
+  \label{eq:linear-map}
+\end{equation}
+Writing $k=1-\|\vct\beta\|^2$,
+$h=\vct\beta\mathbin{\cdot}\vct B$, and
+$F=\sqrt{h^2+k\|\vct B\|^2}$, the positive solution is
+\begin{equation}
+  s(\vct B)=\frac{F-h}{k}.
+  \label{eq:delay}
+\end{equation}
+For numerical stability the implementation uses the rationalized equivalent
+$s=\|\vct B\|^2/(F+h)$ when $h\geq 0$.
+
+\subsection{The six-point conservative bound}\label{sec:six}
+
+The three simultaneous triangle vertices are $\vct B_i$. A material point in
+the triangle is
+\begin{equation}
+  \vct B(\lambda)=\sum_{i=1}^3\lambda_i\vct B_i.
+  \label{eq:Blambda}
+\end{equation}
+The delay function in Eq.~\eqref{eq:delay} is convex. At a reference point
+$\vct M$ (in the implementation, the triangle centroid), let
+\begin{equation}
+  \vct g=\nabla s(\vct M)=\frac{\vct P(\vct M)}{F(\vct M)}.
+  \label{eq:gradient}
+\end{equation}
+Convexity gives a tangent-plane lower bound and a vertex interpolation upper
+bound,
+\begin{equation}
+  \vct g\mathbin{\cdot}\vct B(\lambda)
+  \;\leq\;s(\vct B(\lambda))
+  \;\leq\;\sum_i\lambda_i s_i,
+  \qquad s_i=s(\vct B_i).
+  \label{eq:convex-bounds}
+\end{equation}
+Because the left and right expressions are affine in $\lambda$, the scalar
+$s(\vct B(\lambda))$ can be written as a convex combination of the two
+corresponding affine bounds. Substituting into Eq.~\eqref{eq:linear-map}
+shows that every true emission point lies in the convex hull of these six
+points:
+\begin{align}
+  \vct P_i^- &= \vct B_i-\vct\beta s_i, \\
+  \vct P_i^+ &= \vct B_i-\vct\beta(\vct g\mathbin{\cdot}\vct B_i),
+  \qquad i=1,2,3.
+  \label{eq:sixpoints}
+\end{align}
+
+The notation has a geometric interpretation. $\vct P_i^-$ are the actual
+emission events of the three triangle vertices. $\vct P_i^+$ are auxiliary
+support points generated by the tangent lower bound. They are not additional
+material vertices and are not samples of the true curved boundary. They only
+provide a conservative spatial envelope. Figure~\ref{fig:six} follows the
+three steps used by the implementation.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{six_point_bound}
+  \caption{The six-point construction for constant-velocity translation.
+  The teal curve is the true projected boundary. The dark circles are
+  $\vct P_i^-$, the gold diamonds are $\vct P_i^+$, and their convex hull is
+  used only as a conservative candidate envelope. The final rectangle is
+  rasterized, but every candidate fragment is tested against the actual
+  curved mapping.}
+  \label{fig:six}
+\end{figure}
+
+If all six points have positive camera depth, perspective projection maps the
+convex hull into a region contained by the convex hull of their projections.
+The geometry shader therefore projects the six points and emits their axis
+aligned screen rectangle, expanded by one pixel for floating-point tolerance.
+If a control point crosses the near plane, the implementation conservatively
+falls back to a full-screen candidate rather than risk a missed fragment.
+
+\subsection{Fragment test}
+
+The rectangle is not treated as the visible triangle. For a candidate pixel,
+the shader reconstructs $\vct d$ and uses the inverse ray relation
+\begin{equation}
+  \vct q(s)=L^{-1}\left(s(\vct d+\vct\beta)-\vct C\right),
+  \label{eq:linear-inverse}
+\end{equation}
+where $L$ is the simultaneous length-contraction map. Substitution into the
+triangle plane gives a linear equation in $s$ for uniform motion. The shader
+then checks the three edge half-spaces and writes the material coordinate and
+camera depth. The result is a curved edge and a curved interior boundary even
+though the submitted geometry is a rectangle.
+
+\section{What ``curved rasterization'' means}
+
+The phrase refers to the combination of a conservative candidate region and an
+exact fragment test. It does not mean that a six-point polygon is used as the
+final surface. The candidate region is allowed to contain pixels that will be
+discarded. The fragment shader decides whether the pixel's inverse ray enters
+the triangle and which emission event is nearest.
+
+Figure~\ref{fig:fragment} separates the two operations. In material space the
+inverse ray $\vct q(s)$ is generally curved for a non-linear motion model. Its
+crossings with the triangle plane are roots of a scalar function
+$F(s)=\vct n\mathbin{\cdot}\vct q(s)-h$. A root is still rejected if its
+material coordinate falls outside the triangle. For translation the equation
+reduces to a linear or quadratic form. For rotation it is a trigonometric
+function and can have several roots.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.96\linewidth]{fragment_intersection}
+  \caption{Fragment-stage interpretation. The inverse ray is tested in the
+  original material triangle. Root isolation finds all relevant crossings;
+  the nearest root that passes the barycentric test is written to the depth
+  buffer.}
+  \label{fig:fragment}
+\end{figure}
+
+\section{Steady rotation}\label{sec:rotation}
+
+The six-point translation bound cannot be carried over to rotation by simply
+rotating the six points. Every point on a rotating edge has a different
+emission angle, so there is no single affine delay function of $\vct B$ with
+the same convexity argument. We use a separate arc envelope.
+
+Let $\vct C$ be the rotation-axis origin, $\vct k$ a unit axis, and $\omega$
+the angular velocity. For a material point $\vct q$,
+\begin{equation}
+  \vct p(t)=\vct C+R_{\vct k}(\omega t)\vct q.
+  \label{eq:rotation-forward}
+\end{equation}
+At a pixel, the inverse material coordinate is
+\begin{equation}
+  \vct q(s)=R_{\vct k}\!\left[-\omega(T-s)\right]
+  (s\vct d-\vct C).
+  \label{eq:rotation-inverse}
+\end{equation}
+For a triangle plane, Rodrigues' formula gives
+\begin{equation}
+  F(s)=A(s)+B(s)\cos(\omega s)+C(s)\sin(\omega s)=0,
+  \label{eq:rotation-root}
+\end{equation}
+where $A$, $B$, and $C$ are affine functions of $s$. There is generally no
+useful closed-form algebraic root formula.
+
+\subsection{Arc envelope}
+
+The geometry stage first bounds the possible light-path interval using the
+centroid trajectory and a face radius. Each vertex then follows a circular arc
+over that interval. We split an arc into pieces whose angular span is at most
+2.1 radians. For a short piece, the circular arc is contained in the triangle
+formed by its two endpoints and the intersection of the endpoint tangents.
+The current face at any intermediate time is a convex combination of the
+three vertex positions, so the union of these per-vertex triangles is a
+conservative spatial envelope. We project its control points and emit the
+screen rectangle. Figure~\ref{fig:rotation} illustrates this construction.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.96\linewidth]{rotation_envelope}
+  \caption{Rotation uses a separate arc envelope. The endpoint and tangent
+  intersection bound one short circular arc. The fragment shader still solves
+  Eq.~\eqref{eq:rotation-root}; the arc triangle is not used as a geometric
+  approximation of the final surface.}
+  \label{fig:rotation}
+\end{figure}
+
+\subsection{Multiple-root isolation}
+
+For a candidate interval $[a,b]$, the shader evaluates derivative bounds for
+$F''$ and $F'''$. With midpoint $m$ and half-width $r$, the Taylor test
+\begin{equation}
+ |F(m)|>r|F'(m)|+\frac{1}{2}M_2r^2
+ \quad\Longrightarrow\quad
+ \text{no root in }[a,b]
+ \label{eq:taylor-reject}
+\end{equation}
+discards intervals that cannot contain a crossing. If
+$|F'(m)|>M_2r$, the interval is monotone and contains at most one root.
+Otherwise the interval is subdivided, and a sign change of $F'$ is used to
+isolate a stationary point. Both sides of that stationary point are checked,
+so a tangent root that does not change sign is not silently discarded.
+The candidate roots are then tested against the triangle edge half-spaces and
+the closest valid root is selected.
+
+\section{Acceleration models}\label{sec:acceleration}
+
+The prototype includes two straight-line acceleration models and a translation
+plus rotation mode. Constant coordinate acceleration uses
+\begin{equation}
+  \vct p(t)=\vct q+\vct v_0t+\tfrac12\vct at^2,
+  \label{eq:coordinate-accel}
+\end{equation}
+with a finite subluminal interval. Substituting the inverse ray into a face
+plane gives at most a quadratic equation in $s$. This model keeps the shape
+fixed in the camera frame but is generally not Born rigid.
+
+For the one-dimensional Born-rigid special case, choose an instantaneous
+rest frame at $t=0$ and let $L>0$. The world-line satisfies
+\begin{equation}
+  (p_x+L)^2-t^2=(L+q_x)^2,
+  \qquad p_y=q_y,\quad p_z=q_z.
+  \label{eq:born-worldline}
+\end{equation}
+In the special snapshot used for the analytic derivation, the light-cone
+condition reduces to
+\begin{equation}
+  \vct P(\vct q)=\vct q+\frac{\|\vct q\|^2}{2L}\,\vct e_x.
+  \label{eq:born-snapshot}
+\end{equation}
+This is a quadratic triangular Bezier surface. Its three vertex controls and
+three edge controls are
+\begin{align}
+  \vct P_i&=\vct q_i+\frac{\|\vct q_i\|^2}{2L}\,\vct e_x,\\
+  \vct C_{ij}&=\frac{\vct P_i+\vct P_j}{2}
+       -\frac{\|\vct q_i-\vct q_j\|^2}{4L}\,\vct e_x.
+  \label{eq:born-controls}
+\end{align}
+These six points have a different status from Eq.~\eqref{eq:sixpoints}.
+Here they are exact Bezier control points for this special quadratic surface.
+In the general interactive acceleration path we use a conservative swept
+bound and a safeguarded root solver instead of assuming Eq.~\eqref{eq:born-snapshot}.
+
+\section{GPU implementation}
+
+The OpenGL 4.5 implementation keeps the mesh in a static vertex buffer. A
+geometry shader receives one original triangle, computes its motion-dependent
+candidate rectangle, and emits a four-vertex rectangle carrying the original
+triangle in flat attributes. The fragment shader reconstructs the pixel ray,
+solves the motion-specific intersection, tests the material triangle, and
+writes material coordinates, face ID, and camera depth. Hardware depth testing
+selects the closest face among overlapping candidate rectangles.
+
+The ray baseline stores the same mesh in a stackless median-split BVH in
+material coordinates. A dynamic inverse ray is bounded against BVH nodes and
+the same single-triangle narrow-phase solver is called at leaf faces. The
+baseline is useful for geometry comparison, but it is a software GLSL BVH and
+does not use RT Core hardware.
+
+\section{Validation and performance}\label{sec:results}
+
+\subsection{Default dense-mesh comparison}
+
+Table~\ref{tab:default} reports the current default pose for a 49,152-triangle
+trefoil mesh at 1920$\times$1080 on an RTX 4070. Timings are median
+$\mathrm{GL\_TIME\_ELAPSED}$ values for the geometry pass. They include clear,
+candidate generation, intersection, and buffer writes, but exclude readback,
+UI drawing, BVH construction, and shader compilation.
+
+\begin{table}[H]
+\centering
+\caption{Default dense-mesh geometry time in milliseconds.}
+\label{tab:default}
+\begin{tabular}{lrrrr}
+\toprule
+Motion & Vertex & Tessellation 4 & Curved & BVH ray \\
+\midrule
+Uniform translation & 0.0371 & 0.1098 & 0.1114 & 0.6019 \\
+Coordinate acceleration & 0.0428 & 0.1149 & 3.1140 & 3.3541 \\
+Proper acceleration & 0.0433 & 0.1144 & 4.6607 & 4.6784 \\
+Steady rotation & 0.0433 & 0.1160 & 0.4101 & 2.0096 \\
+Translation + rotation & 0.0379 & 0.1101 & 0.6316 & 1.6522 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The full application displays the curved pass, BVH reference, and an error
+pass simultaneously. At 1080$\times$1080 per panel, the measured whole-window
+rates were 120.0 FPS for uniform translation, 119.4 FPS for coordinate
+acceleration, 93.3 FPS for proper acceleration, 120.0 FPS for rotation, and
+120.0 FPS for translation plus rotation. The rate is capped at 120 FPS and is
+not interchangeable with one geometry-pass timing.
+
+\subsection{Rotation scaling and accuracy}
+
+To control for shape, a cube was subdivided by midpoint splits while keeping
+the same planar surface. Nine phases from 0 to 320 degrees were measured. The
+median ratio of paired BVH time to curved-raster time was 0.96 for 12 faces,
+1.14 for 48, 1.66 for 192, 1.88 for 768, 2.24 for 3,072, 2.58 for 12,288,
+and 2.90 for 49,152. A 49,152-face trefoil gave 5.08. The 12-face cube is a
+useful counterexample: with very few triangles, the ray path can be as fast as
+or faster than the candidate-rectangle path.
+
+At the default rotation pose, the 1920$\times$1080 dense trefoil had zero
+coverage-difference pixels between curved rasterization and the BVH path. A
+separate 4K run had at most two differing coverage pixels in the ten tested
+cube and dense-mesh frames. These are finite samples, not a universal
+correctness claim.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.94\linewidth]{motion-comparison.png}
+  \caption{Visual comparison of the five implemented motion models. The upper
+  row transforms only the original vertices; the lower row uses the curved
+  fragment intersection. The vertex-only approximation loses curved boundaries
+  most severely for rotation.}
+  \label{fig:motion-comparison}
+\end{figure}
+
+\subsection{Independent CPU check}
+
+An independent double-precision reference enumerated every pixel and every
+triangle in three 97$\times$65 scenes: a rotating cube, a translating-plus-
+rotating cube, and a folded triangle with two valid roots on the same face.
+The test covered 18,915 pixels and 157,625 pixel-triangle pairs. It found
+3,902 hit pixels, including 404 pixels with multiple roots on one face and a
+maximum of six layers. The GPU curved path produced no false positives, no
+false negatives, and no wrong nearest-face IDs in these scenes. The maximum
+material-coordinate error was $6.87\times10^{-6}$ in the combined-motion case.
+The reference is itself a floating-point numerical test and does not prove
+correctness for arbitrary inputs.
+
+\section{Related work and limitations}
+
+Prior special-relativity visualization work derives apparent positions by
+intersecting world-lines with the observer's past light cone, including
+wireframe and extended-object constructions \cite{muller2014,bajaj2021}.
+Real-time multi-perspective rendering has used conservative projected geometry
+and fragment tests for non-linear projections \cite{hou2006}. GPU rendering of
+piecewise algebraic surfaces has also used proxy triangles and per-fragment
+root solving \cite{loop2006}; resolution-independent curve rendering provides
+another related rasterization pattern \cite{loop2005}. These precedents mean
+that this draft should not claim the first past-light-cone visualization, the
+first conservative projection, or the first GPU multi-root rasterizer. The
+more specific target is a motion-aware specialization for triangle meshes,
+with a rotation arc envelope and a nearest-root test.
+
+Important limitations remain.
+\begin{itemize}
+  \item The rotation solver is numerical and uses finite-precision derivative
+  bounds. Extremely close double roots, coplanar continua, and nearly tied
+  overlapping faces remain sensitive cases.
+  \item The envelope uses conservative floating-point margins rather than
+  directed rounding. A formal no-missed-pixel proof is still future work.
+  \item The experiments use one desktop GPU, one software BVH baseline, and a
+  small set of procedural meshes. No RT Core baseline, adaptive tessellation
+  baseline, or licensed real-world mesh study is included yet.
+  \item The steady rotor is assumed to have already reached its motion state.
+  Material stress, shading changes, Doppler color, shadows, and deformation are
+  outside the current scope.
+\end{itemize}
+
+\section{Conclusion}
+
+The past-light-cone image of a moving triangle is a curved visibility problem,
+not a vertex interpolation problem. For uniform translation, the six-point
+construction gives a compact conservative candidate envelope with a direct
+convexity proof. For steady rotation, the correct generalization is not a
+rotated copy of those six points. It is an arc envelope followed by
+motion-aware numerical root isolation in the fragment shader. The prototype
+shows real-time operation and favorable scaling for sufficiently dense meshes,
+while also identifying the low-face-count crossover and the remaining
+numerical edge cases. The next step toward a stronger paper is a general
+bound for broader rigid trajectories, a held-out grazing-case evaluation, and
+comparisons against optimized adaptive subdivision and hardware ray tracing.
+
+\begin{thebibliography}{9}
+\bibitem{muller2014}
+T. Müller and S. Boblest,
+\emph{Visual appearance of wireframe objects in special relativity},
+arXiv:1410.4583, 2014.\\
+\url{https://arxiv.org/abs/1410.4583}
+
+\bibitem{bajaj2021}
+U. Bajaj,
+\emph{Visual Appearance of Extended Objects in Special Relativity},
+arXiv:2104.03908, 2021.\\
+\url{https://arxiv.org/abs/2104.03908}
+
+\bibitem{hou2006}
+X. Hou, L.-Y. Wei, H.-Y. Shum, and B. Guo,
+\emph{Real-time Multi-perspective Rendering on Graphics Hardware},
+Eurographics Symposium on Rendering, 2006.\\
+\url{https://www.microsoft.com/en-us/research/wp-content/uploads/2006/07/tr-2006-198.pdf}
+
+\bibitem{loop2006}
+C. Loop and J. Blinn,
+\emph{Real-Time GPU Rendering of Piecewise Algebraic Surfaces},
+ACM Transactions on Graphics, 2006.\\
+\url{https://www.microsoft.com/en-us/research/wp-content/uploads/2006/01/p664-loop.pdf}
+
+\bibitem{loop2005}
+C. Loop and J. Blinn,
+\emph{Resolution Independent Curve Rendering using Programmable Graphics Hardware},
+ACM Transactions on Graphics, 2005.\\
+\url{https://www.microsoft.com/en-us/research/publication/resolution-independent-curve-rendering-using-programmable-graphics-hardware/}
+\end{thebibliography}
+
+\end{document}

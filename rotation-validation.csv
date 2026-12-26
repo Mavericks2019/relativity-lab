@@ -1,0 +1,4 @@
+scene,motion,axis,omega,time,drift,distance,fov_deg,width,height,triangles,samples,pixel_triangle_pairs,cpu_hit_px,cpu_miss_px,cpu_multilayer_px,cpu_max_layers,cpu_multi_same_face_px,cpu_nearest_ties_px,gpu_hit_px,false_positive_px,false_negative_px,common_px,wrong_unique_face_px,xyz_p99,xyz_max,depth_p99,depth_max,gpu
+cube,spin,y,0.56,0.6,0.0,4.6,48,97,65,12,6305,75660,1780,4525,1780,6,182,0,1780,0,0,1780,0,7.226040715037872e-07,2.1630579779363407e-06,7.459504365314729e-07,1.3750281246949214e-06,NVIDIA GeForce RTX 4070/PCIe/SSE2
+cube,combined,x,-0.58,1.5,0.6,4.6,48,97,65,12,6305,75660,2012,4293,2012,4,137,0,2012,0,0,2012,0,1.7882630932834765e-06,6.870467041542836e-06,1.426669937640843e-06,5.617594334150766e-06,NVIDIA GeForce RTX 4070/PCIe/SSE2
+fold,spin,y,1.0,0.0,0.0,4.6,48,97,65,1,6305,6305,110,6195,85,2,85,0,110,0,0,110,0,3.244807162248058e-07,4.099238766309027e-07,4.860149029894956e-07,5.757780963122627e-07,NVIDIA GeForce RTX 4070/PCIe/SSE2

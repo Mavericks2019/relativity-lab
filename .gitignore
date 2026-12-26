@@ -1,0 +1,21 @@
+# Python and local environments
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+
+# Local build and temporary files
+tmp/
+*.log
+*.bak
+*.tmp
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Reproducible package archives generated locally
+output/*.zip
