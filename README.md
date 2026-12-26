@@ -10,6 +10,16 @@
 
 ![平移加旋转下的同帧对比。左边是曲边光栅，中间是光追，右边为计时与几何误差。](motion-viewer.png)
 
+## 三维时空图
+
+[可旋转的三维图](past_light_cone_3d.html)、[高清静态图](figures/past_light_cone_3d.png) 和 [矢量图](figures/past_light_cone_3d.pdf) 展示了过去光锥、三条顶点世界线、$t=0$ 的测量三角形、$T^-$ 直边三角形、$T^+$ 切平面支撑三角形，以及真实的曲面交线。
+
+图中保留 $x,z,t$ 三个坐标并压缩 $y$ 坐标。示例三角形位于 $y=0$ 平面，所以这个示例中的压缩不会改变绘制的几何关系。拖动 HTML 图可以旋转视角，滚轮可以缩放，右上角相机按钮可以保存截图。重新生成图件可以运行
+
+```powershell
+.\.venv\Scripts\python.exe visualize_past_light_cone_3d.py
+```
+
 ## 运行
 
 Windows 双击 `run.bat`。需要 Python 3.11 和支持 OpenGL 4.5 的显卡驱动。启动器优先使用本目录的 `.venv`，缺少环境或依赖时会在这里创建和安装。无需启动项目的 Web 服务。
@@ -171,3 +181,4 @@ foreach ($mode in 'linear','coordinate','proper','spin','combined') {
 ```
 
 窗口会根据显示器尺寸缩小。可加 `--fps 0` 取消帧率上限。`benchmark.py` 也接受 `--scenes model.obj`、`--speed -0.9` 和 `--angle 30`。测试覆盖静止、弯边、细分收敛、遮挡、近裁剪、多轴高速和独立的 NumPy 双精度光追校验。要重新编码可选的无声视频，先在本地环境安装 `imageio-ffmpeg`，再运行 `movie.py`。视频中的覆盖差异按每个 480×480 面板逐帧计算，与 1080p 截图的分辨率不同。
+
