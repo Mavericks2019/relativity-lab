@@ -41,7 +41,7 @@ const LabDiagram = (() => {
   // Snapshots share an epoch. Linear support points use the tangent delay.
   function makeScene(state) {
     const {mode,rate,time}=state, T=D+time;
-    const model=LabPhysics.makeModel(mode,rate,time);
+    const model=LabPhysics.makeModel(mode,rate,time,{timeSource:state.timeSource});
     const event=p=>[p[0],p[1],p[2],D-Math.hypot(...p)];
     const sample=q=>event(model.emit(q));
     const points=vertices.map(sample);
@@ -82,7 +82,10 @@ const LabDiagram = (() => {
       }
       rows.push([points[2]]);
     }
-    return {pair,tracks,edge,grid,points,rows,times:model.times?.map(u=>u-T),interval:model.interval?.map(u=>u-T),
+    return {pair,tracks,edge,grid,points,rows,times:model.times?.map(u=>u-T),
+            interval:model.interval?.map(u=>u-T),
+            triangleInterval:model.triangleInterval?.map(u=>u-T),
+            sphereInterval:model.sphereInterval?.map(u=>u-T),
             region:model.bounds && regions(pair)};
   }
 

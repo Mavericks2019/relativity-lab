@@ -46,11 +46,14 @@ def measure(renderer, target, view, methods, samples, batch):
     return timings
 
 
-def compare(renderer, target, view, levels, samples=7, batch=3, *, include_hull=False):
+def compare(renderer, target, view, levels, samples=7, batch=3, *,
+            include_hull=False, include_bounds=False):
     """One pose for all methods. Keep mask/depth readbacks outside timers."""
     methods = [("ray", 1), ("vertex", 1)] + [("tess", n) for n in levels] + [("curved", 1)]
-    if include_hull and view.motion == "coordinate":
+    if (include_hull or include_bounds) and view.motion == "coordinate":
         methods.append(("hull", 1))
+    if include_bounds and view.motion == "coordinate":
+        methods.append(("triangle", 1))
     timings = measure(renderer, target, view, methods, samples, batch)
     renderer.render(target, view, "ray")
     ref = target.read()
@@ -88,7 +91,8 @@ def run(args):
             for t in times:
                 view = renderer.view(motion, value, t, args.angle, args.axis, args.drift)
                 for metrics in compare(renderer, target, view, levels, args.samples, args.batch,
-                                       include_hull=args.include_hull):
+                                       include_hull=args.include_hull,
+                                       include_bounds=args.include_bounds):
                     row = dict(scene=scene, triangles=renderer.count, motion=motion, **metrics,
                                width=size[0], height=size[1], time=t, value=value,
                                beta=value if motion=="linear" else args.drift if motion=="combined" else 0.,
@@ -117,6 +121,8 @@ if __name__ == "__main__":
     p.add_argument("--motions", nargs="+", choices=(*MOTIONS, "all"), default=["linear"])
     p.add_argument("--include-hull", action="store_true",
                    help="Also measure the two-snapshot hull for nonzero coordinate acceleration")
+    p.add_argument("--include-bounds", action="store_true",
+                   help="Measure rectangle, sphere six-point and direct triangle six-point bounds")
     p.add_argument("--value", "--speed", type=float, help="Signed model parameter")
     p.add_argument("--times", nargs="+", type=float, help="Reception times in [-2.5,2.5]")
     p.add_argument("--axis", choices=("x","y","z"), default="y")

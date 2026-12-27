@@ -27,6 +27,67 @@ vec2 faceTimes(vec3 m, float r) {
     return vec2(l.x-0.0001,h.y+0.0001);
 }
 
+#ifdef DIRECT_TRIANGLE_TIMES
+// Directly contract the light-time interval against the actual triangle.
+// At a past light-cone radius s, the triangle is intersected iff
+//   d_min(s) <= s <= d_max(s).
+// Coordinate acceleration is a translation, so the three edge vectors and
+// their plane normal are constant while the triangle moves along X.
+vec3 directSegmentClosest(vec3 p, vec3 e) {
+    float ee=dot(e,e);
+    return p + e*clamp(-dot(p,e)/max(ee,1e-30),0.0,1.0);
+}
+
+vec3 directClosest(vec3 a, vec3 b, vec3 c, vec3 off) {
+    vec3 A=a+off, B=b+off, C=c+off;
+    vec3 ab=b-a, bc=c-b, ca=a-c;
+    vec3 nr=cross(ab,c-a);
+    float nn=dot(nr,nr);
+    vec3 best=directSegmentClosest(A,ab);
+    vec3 q=directSegmentClosest(B,bc);
+    if (dot(q,q)<dot(best,best)) best=q;
+    q=directSegmentClosest(C,ca);
+    if (dot(q,q)<dot(best,best)) best=q;
+    if (nn>1e-20) {
+        vec3 n=nr*inversesqrt(nn);
+        vec3 foot=n*dot(n,A);
+        float s0=dot(n,cross(ab,foot-A));
+        float s1=dot(n,cross(bc,foot-B));
+        float s2=dot(n,cross(ca,foot-C));
+        if (min(s0,min(s1,s2))>=-1e-7*sqrt(nn)) best=foot;
+    }
+    return best;
+}
+
+vec3 directFarthest(vec3 a, vec3 b, vec3 c, vec3 off) {
+    vec3 A=a+off, B=b+off, C=c+off;
+    vec3 best=dot(A,A)>dot(B,B)?A:B;
+    return dot(best,best)>dot(C,C)?best:C;
+}
+
+vec3 directOffset(float s) {
+    float u=reception-s;
+    return center+vec3(0.5*rate*u*u,0.0,0.0);
+}
+
+vec2 directTriangleTimes(vec3 a, vec3 b, vec3 c) {
+    // lightRange is only a broad, object-level causal bracket. The two
+    // equations below use the actual face and remove the sphere radius from
+    // the per-face contraction.
+    vec2 l=lightRange.xx, h=lightRange.yy;
+    for (int i=0;i<12;++i) {
+        vec2 s=0.5*(l+h);
+        vec3 nearPoint=directClosest(a,b,c,directOffset(s.x));
+        vec3 farPoint=directFarthest(a,b,c,directOffset(s.y));
+        bvec2 past=greaterThan(vec2(dot(nearPoint,nearPoint),
+                                    dot(farPoint,farPoint)),s*s);
+        l=mix(l,s,past);
+        h=mix(s,h,past);
+    }
+    return vec2(l.x-0.0001,h.y+0.0001);
+}
+#endif
+
 vec2 lower, upper;
 void projectControl(vec3 p) {
     if (p.z <= NEAR) {
@@ -111,6 +172,8 @@ void main() {
 #ifdef WHOLE_OBJECT_INTERVAL
     // Benchmark ablation only: skip per-face time contraction.
     vec2 bounds=lightRange;
+#elif defined(DIRECT_TRIANGLE_TIMES) && (MOTION == 1)
+    vec2 bounds=directTriangleTimes(a,b,c);
 #else
     vec2 bounds=faceTimes(m,r);
 #endif

@@ -69,7 +69,7 @@ class DynamicTests(unittest.TestCase):
                     u = GAMMA * (u - DRIFT*x)
                 q = rotate(q, "z", -rate*u)
             mask = (q[..., 1] >= -1) & (2*np.abs(q[..., 0]) + q[..., 1] <= 1)
-            modes = ("ray", "curved", "hull") if motion == "coordinate" else ("ray", "curved")
+            modes = ("ray", "curved", "hull", "triangle") if motion == "coordinate" else ("ray", "curved")
             for mode in modes:
                 with self.subTest(motion=motion, mode=mode):
                     hit = self.draw(view, mode)
@@ -90,6 +90,33 @@ class DynamicTests(unittest.TestCase):
                     ref = self.draw(view, "ray")
                     np.testing.assert_array_equal(hit[..., 3] > 0, ref[..., 3] > 0)
                     np.testing.assert_allclose(hit, ref, atol=2e-4)
+
+    def test_coordinate_triangle_window(self):
+        # The direct window uses the actual triangle's nearest and farthest
+        # distances instead of the centroid sphere. It must retain exactly
+        # the same visible pixels and material positions as the sphere bound.
+        for scene in ("triangle", "cube", "sphere", "knot"):
+            self.renderer.set_mesh(mesh(scene))
+            for rate, time in ((.15, .6), (-.15, .6), (.15, -2.5),
+                               (-.15, 2.5), (.01, .6)):
+                with self.subTest(scene=scene, rate=rate, time=time):
+                    view = self.renderer.view("coordinate", rate, time)
+                    direct = self.draw(view, "triangle")
+                    ref = self.draw(view, "ray")
+                    np.testing.assert_array_equal(direct[..., 3] > 0,
+                                                  ref[..., 3] > 0)
+                    np.testing.assert_allclose(direct, ref, atol=2e-4)
+
+    def test_coordinate_triangle_window_near_plane(self):
+        self.renderer.set_mesh([[[0, 0, -.12], [.1, -.1, .05],
+                                 [-.1, -.1, .05]]])
+        view = View((0., 0., 0.), (0., 0., .15), motion="coordinate",
+                    rate=.08, reception=.18, light_range=(.001, .6))
+        direct = self.draw(view, "triangle")
+        ref = self.draw(view, "ray")
+        self.assertGreater(np.count_nonzero(direct[..., 3]), 0)
+        np.testing.assert_array_equal(direct[..., 3] > 0, ref[..., 3] > 0)
+        np.testing.assert_allclose(direct, ref, atol=2e-4)
 
     def test_coordinate_hull_near_plane(self):
         # A custom close-up puts the apex behind NEAR. Its projection must

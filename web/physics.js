@@ -49,7 +49,84 @@ const LabPhysics = (() => {
     return sample(s).slice(0, 3);
   }
 
-  function coordinateModel(a, T) {
+  function triangleAt(s, a, T) {
+    const shift = 0.5 * a * (T - s) ** 2;
+    return vertices.map(([x, y, z]) => [x + shift, y, distance + z]);
+  }
+
+  function dot3(a, b) {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  }
+  function addScaled(a, b, t) {
+    return [a[0] + t * b[0], a[1] + t * b[1], a[2] + t * b[2]];
+  }
+  function sub3(a, b) {
+    return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  }
+  function norm23(a) {
+    return dot3(a, a);
+  }
+
+  // Squared distance from the observer to a triangle. This is the standard
+  // Voronoi-region test, so the closest point may be a vertex, an edge, or
+  // the interior of the face. The triangle is evaluated at one common time.
+  function pointTriangleDistance2([a, b, c]) {
+    const ab = sub3(b, a), ac = sub3(c, a), bc = sub3(c, b);
+    const ap = [-a[0], -a[1], -a[2]];
+    const d1 = dot3(ab, ap), d2 = dot3(ac, ap);
+    if (d1 <= 0 && d2 <= 0) return norm23(a);
+    const bp = [-b[0], -b[1], -b[2]];
+    const d3 = dot3(ab, bp), d4 = dot3(ac, bp);
+    if (d3 >= 0 && d4 <= d3) return norm23(b);
+    const vc = d1 * d4 - d3 * d2;
+    if (vc <= 0 && d1 >= 0 && d3 <= 0) {
+      const v = d1 / (d1 - d3);
+      return norm23(addScaled(a, ab, v));
+    }
+    const cp = [-c[0], -c[1], -c[2]];
+    const d5 = dot3(ab, cp), d6 = dot3(ac, cp);
+    if (d6 >= 0 && d5 <= d6) return norm23(c);
+    const vb = d5 * d2 - d1 * d6;
+    if (vb <= 0 && d2 >= 0 && d6 <= 0) {
+      const w = d2 / (d2 - d6);
+      return norm23(addScaled(a, ac, w));
+    }
+    const va = d3 * d6 - d5 * d4;
+    if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
+      const w = (d4 - d3) / (d4 - d3 + d5 - d6);
+      return norm23(addScaled(b, bc, w));
+    }
+    const den = 1 / (va + vb + vc);
+    const v = vb * den, w = vc * den;
+    return norm23(addScaled(addScaled(a, ab, v), ac, w));
+  }
+
+  function directTriangleInterval(a, T, hi) {
+    const nearResidual = s => Math.sqrt(pointTriangleDistance2(triangleAt(s, a, T))) - s;
+    const farResidual = s => Math.sqrt(Math.max(...triangleAt(s, a, T).map(norm23))) - s;
+    function root(residual) {
+      // s=0 is safely before the object. The sphere-derived hi is only a
+      // broad bracket and is never used as the final geometric estimate.
+      let lo = 0, upper = hi;
+      if (residual(upper) > 0) {
+        // This should only happen outside the configured subluminal range.
+        // Expand conservatively instead of returning an under-sized window.
+        for (let i = 0; i < 8 && residual(upper) > 0; i++) upper *= 2;
+      }
+      for (let i = 0; i < 52; i++) {
+        const mid = (lo + upper) / 2;
+        if (residual(mid) > 0) lo = mid;
+        else upper = mid;
+      }
+      return (lo + upper) / 2;
+    }
+    const near = root(nearResidual), far = root(farResidual);
+    // Keep a tiny outward margin for the later per-point solve and for
+    // floating-point ties at a vertex or an active edge.
+    return [T - far - 1e-8, T - near + 1e-8];
+  }
+
+  function coordinateModel(a, T, source = "triangle") {
     const shift = u => 0.5 * a * u * u;
     const snapshot = u => vertices.map(([x, y, z]) => [x + shift(u), y, distance + z]);
 
@@ -77,7 +154,9 @@ const LabPhysics = (() => {
       return side < 0 ? l - 0.0001 : h + 0.0001;
     }
     const near = contact(-1), far = contact(1);
-    const interval = [T - far, T - near];
+    const sphereInterval = [T - far, T - near];
+    const triangleInterval = directTriangleInterval(a, T, hi);
+    const interval = source === "sphere" ? sphereInterval : triangleInterval;
     // u is measured from the instant of rest. Its sign matters in labels
     // even though displacement depends only on u². Include a reversal.
     const [first, last] = interval;
@@ -90,7 +169,7 @@ const LabPhysics = (() => {
         return [px, y, distance + z, px * a * u];
       });
     }
-    return {emit, interval, times, bounds: times.map(snapshot)};
+    return {emit, interval, triangleInterval, sphereInterval, times, bounds: times.map(snapshot)};
   }
 
   function properModel(a, T) {
@@ -128,7 +207,7 @@ const LabPhysics = (() => {
   // time is the desktop slider value. T is the camera's reception epoch.
   // emit(q) returns the camera-space location of the emission event.
   // coordinate.times follows left/right spatial order, not time order.
-  function makeModel(mode, rate = defaults[mode], time = 0) {
+  function makeModel(mode, rate = defaults[mode], time = 0, options = {}) {
     if (!Number.isFinite(rate) || !(Math.abs(rate) <= limits[mode] + 1e-9))
       throw new RangeError("Invalid motion or rate");
     if (!Number.isFinite(time) || (mode !== "spin" && Math.abs(time) > 2.5))
@@ -137,7 +216,7 @@ const LabPhysics = (() => {
     const base = {bounds: null, interval: null, times: null};
     switch (mode) {
       case "linear": return {...base, ...linearModel(rate, T)};
-      case "coordinate": return {...base, ...coordinateModel(rate, T)};
+      case "coordinate": return {...base, ...coordinateModel(rate, T, options.timeSource || "triangle")};
       case "proper": return {...base, ...properModel(rate, T)};
       default: return {...base, ...rotationModel(rate, T, mode === "combined" ? drift : 0)};
     }

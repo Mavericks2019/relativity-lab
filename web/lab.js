@@ -12,7 +12,7 @@
     },
     coordinate:{
       title:"直线匀加速",parameter:"坐标加速度 a",
-      summary:"取可能发光时段内最左、最右的两张快照。在屏幕上填满它们之间的区域，再逐像素判断。",
+      summary:"直接求三角形进入和离开过去光锥的时刻，取两张极限快照形成六点凸包，再逐像素判断。",
       links:[["两张快照之间漏掉的像素","figures/acceleration_six_points.png"],["如何判断曲边内外","figures/acceleration_inside_test.png"],["过去光锥与加速世界线","coordinate_acceleration_spacetime.html"]]
     },
     proper:{
@@ -38,7 +38,8 @@
   const initialCamera=()=>({zoom:1,x:0,y:0,yaw:.69,pitch:.73});
   const initialState=mode=>({
     mode,rate:defaults[mode],time:mode==="coordinate" || mode==="proper" ? .6 : 0,
-    space:false,candidate:"hull",layers:{surface:true,first:true,second:true,region:true,tracks:true},
+    space:false,candidate:"hull",timeSource:"triangle",
+    layers:{surface:true,first:true,second:true,region:true,tracks:true},
     camera:initialCamera()
   });
   const sessions={};
@@ -70,6 +71,16 @@
           candidate==="hull" ? "比原矩形少检查约 <strong>"+saved+"%</strong> 的投影面积。" :
           "矩形包含六点凸包，角落也要检查。";
       }
+      pressed("triangleTime",state.timeSource==="triangle");
+      pressed("sphereTime",state.timeSource==="sphere");
+      // Keep the two measured windows separate.  `scene.interval` is the
+      // currently selected window, so using it for the comparison would
+      // make the sphere mode report its own width as the triangle width.
+      const triangleSpan=scene.triangleInterval[1]-scene.triangleInterval[0];
+      const sphereSpan=scene.sphereInterval[1]-scene.sphereInterval[0];
+      $("timeArea").innerHTML=state.timeSource==="triangle"
+        ? "当前时段长度 <strong>"+triangleSpan.toFixed(3)+"</strong>，包围球为 "+sphereSpan.toFixed(3)+"。"
+        : "对照时段长度 <strong>"+sphereSpan.toFixed(3)+"</strong>，直接三角形为 "+triangleSpan.toFixed(3)+"。";
       for (const [i,key] of ["first","second"].entries())
         $(key+"Stamp").textContent=rate===0 ? "" : "t = "+scene.times[i].toFixed(2);
     }
@@ -105,6 +116,7 @@
     $("rate").max=limits[mode];
     $("high").textContent=signed(limits[mode]);
     $("candidate").hidden=!accel||space;
+    $("timeSource").hidden=!accel;
     $("emission").hidden=!accel||!space;
     setCandidate(state.candidate);
     pressed("space",space);pressed("screen",!space);
@@ -181,6 +193,8 @@
   for (const name of ["box","hull"]) $(name).onclick=()=>{
     setCandidate(name);state.layers.region=true;controls();
   };
+  $("triangleTime").onclick=()=>{state.timeSource="triangle";controls()};
+  $("sphereTime").onclick=()=>{state.timeSource="sphere";controls()};
   for (const name of ["screen","space"]) $(name).onclick=()=>{
     if (state.space===(name==="space")) return;
     state.space=!state.space;

@@ -21,10 +21,12 @@ def start_time(motion):
     return .6 if motion in ("coordinate", "proper") else 0.
 
 
-def shader(filename, motion="linear", *, hull=False):
+def shader(filename, motion="linear", *, hull=False, triangle=False):
     prefix = "#version 450 core\n"
     if hull:
         prefix += "#define SIX_POINT_HULL\n"
+    if triangle:
+        prefix += "#define DIRECT_TRIANGLE_TIMES\n"
     if filename.endswith(".frag"):
         prefix += "#define FRAGMENT\n"
     sources = ["common.glsl"]
@@ -211,11 +213,13 @@ class Renderer:
         """Specialize only the programs in use. Keep them across mesh changes."""
         key = (motion, mode)
         if key not in self.dynamic:
-            vs = {"ray":"fullscreen", "vertex":"vertex", "curved":"tess", "hull":"tess", "tess":"tess"}[mode]
-            fs = {"curved":"dynamic", "hull":"dynamic", "ray":"dynamic_ray"}.get(mode,"mesh")
+            vs = {"ray":"fullscreen", "vertex":"vertex", "curved":"tess", "hull":"tess", "triangle":"tess", "tess":"tess"}[mode]
+            fs = {"curved":"dynamic", "hull":"dynamic", "triangle":"dynamic", "ray":"dynamic_ray"}.get(mode,"mesh")
             stages = {}
-            if mode in ("curved", "hull"):
-                stages["geometry_shader"] = shader("dynamic.geom", motion, hull=mode == "hull")
+            if mode in ("curved", "hull", "triangle"):
+                stages["geometry_shader"] = shader("dynamic.geom", motion,
+                                                     hull=mode in ("hull", "triangle"),
+                                                     triangle=mode == "triangle")
             if mode == "tess":
                 stages.update(tess_control_shader=shader("tess.tesc", motion),
                               tess_evaluation_shader=shader("tess.tese", motion))
@@ -229,10 +233,10 @@ class Renderer:
 
     def render(self, target, view, mode, level=1):
         """One GPU geometry pass, without CPU readback or visualization."""
-        if mode == "hull" and view.motion != "coordinate":
+        if mode in ("hull", "triangle") and view.motion != "coordinate":
             # view() maps zero acceleration to a static linear view.
             if view.motion != "linear" or any(view.beta):
-                raise ValueError("The two-snapshot hull requires coordinate acceleration")
+                raise ValueError("The two-snapshot bounds require coordinate acceleration")
             mode = "curved"
         target.fbo.use()
         target.fbo.clear()

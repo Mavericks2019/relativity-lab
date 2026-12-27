@@ -71,6 +71,7 @@ aside .switch button {flex:1;padding-inline:3px;font-size:13px}
 aside .switch button[aria-pressed=true] {color:var(--accent);background:#164043}
 #area {margin:9px 0 0;font-size:13px}
 #interval {display:block;margin:10px 0 5px}
+#timeArea strong {color:var(--accent);font:600 14px var(--mono)}
 #area strong {color:var(--accent);font:600 14px var(--mono)}
 #layers,#links {display:grid;gap:4px;margin-top:10px}
 #layers button,.resources a {justify-content:flex-start;text-align:left;gap:10px;width:100%;font-size:14px;min-height:31px;color:#d4dfeb}

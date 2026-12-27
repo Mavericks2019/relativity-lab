@@ -21,6 +21,11 @@ TRACK_X, TRACK_Y, TRACK_RADIUS = 744, 810, 225
 SCENES = {"cube": "立方体", "triangle": "三角形", "sphere": "球面",
           "knot": "三叶结", "dense": "高密度结"}
 MODES = {"vertex": "仅原顶点", "tess": "硬件细分", "curved": "解析曲边"}
+BOUNDS = {
+    "rectangle": "包围球 · 矩形",
+    "hull": "包围球 · 六点凸包",
+    "triangle": "直接三角形 · 六点凸包",
+}
 MOTIONS = {"linear": "匀速平移", "coordinate": "恒定坐标加速",
            "proper": "恒定固有加速", "spin": "定轴匀速旋转", "combined": "平移 + 旋转"}
 PARAMETERS = {"linear": ("速度", "c"), "coordinate": ("坐标加速度", ""),
@@ -109,8 +114,8 @@ class Viewer:
 
     @property
     def raster_mode(self):
-        if self.has_bounds_choice and self.mode == "curved" and self.bounds == "hull":
-            return "hull"
+        if self.has_bounds_choice and self.mode == "curved":
+            return self.bounds
         return self.mode
 
     def draw_ui(self):
@@ -148,7 +153,7 @@ class Viewer:
         curved = "解析曲边" if self.motion == "linear" else "曲边求交"
         raster = curved if self.mode == "curved" else MODES[self.mode]
         if self.has_bounds_choice and self.mode == "curved":
-            raster = "六点凸包" if self.bounds == "hull" else "候选矩形"
+            raster = BOUNDS[self.bounds]
         solver = {"linear": "直线求交", "coordinate": "二次求根",
                   "proper": "二次求根", "spin": "数值求根", "combined": "数值求根"}[self.motion]
         if self.value == 0:
@@ -190,9 +195,10 @@ class Viewer:
             button(286+i*spacing, 736, spacing-10, text, key, self.scene == key)
         if self.has_bounds_choice:
             label(924, 735, "曲边候选区", 17, MUTED)
-            button(1036, 736, 107, "矩形", "rectangle", self.raster_mode == "curved")
-            button(1153, 736, 232, "两个三角形 · 六点凸包", "hull", self.raster_mode == "hull")
-            label(1506, 735, "H  切换", 16, MUTED, anchor="rm")
+            button(990, 736, 82, "矩形", "rectangle", self.bounds == "rectangle")
+            button(1080, 736, 160, "包围球 · 六点", "hull", self.bounds == "hull")
+            button(1248, 736, 226, "直接三角形 · 六点", "triangle", self.bounds == "triangle")
+            label(1535, 735, "H  循环", 16, MUTED, anchor="rm")
         elif self.motion == "coordinate":
             label(924, 735, "加速度为零，两个极限位置重合。调节加速度后可切换候选区。", 16, MUTED)
         elif self.motion == "combined":
@@ -235,6 +241,8 @@ class Viewer:
         if self.motion == "coordinate":
             label(800, 861, "各点的坐标加速度相同，t = 0 时看到的中心瞬时静止。", 14, MUTED, anchor="mm")
         hint = "Shift + ← → 调平移速度     Shift + 0 停平移     0 停转" if self.motion == "combined" else "0 静止"
+        if self.has_bounds_choice:
+            hint += "     H 循环候选区"
         label(1506, 861, f"1 / 2 / 3 切换光栅算法     G 网格     T 计时     {hint}", 14, MUTED, anchor="rm")
         self.ui.write(bg.tobytes())
         self.dirty = False
@@ -251,7 +259,7 @@ class Viewer:
                 self.update_range()
         elif action in MODES:
             self.mode = action
-        elif action in ("rectangle", "hull") and self.has_bounds_choice:
+        elif action in BOUNDS and self.has_bounds_choice:
             self.bounds = action
             self.mode = "curved"
         elif action in ("less", "more"):
@@ -306,7 +314,8 @@ class Viewer:
             step = .01 if self.motion == "linear" else max(.001, round(self.maximum / 100, 3))
             self.set_value(round(self.value + (step if key == glfw.KEY_RIGHT else -step), 3))
         elif action == glfw.PRESS and key == glfw.KEY_H and self.has_bounds_choice:
-            self.act("rectangle" if self.raster_mode == "hull" else "hull")
+            order = ("triangle", "hull", "rectangle")
+            self.act(order[(order.index(self.bounds) + 1) % len(order)])
         elif action == glfw.PRESS:
             keys = {glfw.KEY_SPACE: "play", glfw.KEY_R: "reset", glfw.KEY_G: "grid",
                     glfw.KEY_T: "timing", glfw.KEY_B: "compare",
@@ -348,7 +357,8 @@ class Viewer:
     def show_comparison(self, view):
         """Freeze a common camera pose; exclude readbacks and UI from GPU times."""
         ras, ref = self.targets
-        rows = compare(self.renderer, ras, view, [self.level], include_hull=self.has_bounds_choice)
+        rows = compare(self.renderer, ras, view, [self.level],
+                       include_bounds=self.has_bounds_choice)
         # Comparison passes reused the raster target. Restore the selected pair.
         self.renderer.render(ras, view, self.raster_mode, self.level)
         self.renderer.render(ref, view, "ray")
@@ -369,14 +379,18 @@ class Viewer:
             label(x, 77, heading, 16, MUTED, anchor="rm")
         levels = [("vertex","仅原顶点"),(f"tess{self.level}", f"每边 {self.level} 段")]
         if self.has_bounds_choice:
-            levels.extend([("curved", "曲边 · 矩形"), ("hull", "曲边 · 六点凸包")])
+            levels.extend([("curved", "曲边 · 包围球矩形"),
+                           ("hull", "曲边 · 包围球六点"),
+                           ("triangle", "曲边 · 直接三角形")])
         else:
             levels.append(("curved", "静止 · 直边" if self.motion == "coordinate" else "曲边求交"))
         levels.append(("ray","BVH 光追"))
         longest = max(row["gpu_ms"] for row in rows) or 1
         for i, (key, name) in enumerate(levels):
             row = by_name[key]
-            y = 119 + (56 if self.has_bounds_choice else 71)*i
+            # Six rows fit in the 480 px comparison panel when all three
+            # coordinate candidate regions are enabled.
+            y = 119 + (46 if self.has_bounds_choice else 71)*i
             color = ACCENT if current == key else WHITE
             label(18, y, name, 17, color, current == key)
             label(237, y, f"{row['gpu_ms']:.4f}", 17, color, anchor="rm")
@@ -551,8 +565,8 @@ def main():
     parser.add_argument("--no-timing", action="store_true", help="Disable GPU pass timers")
     parser.add_argument("--compare", action="store_true", help="Pause and compare all applicable methods")
     parser.add_argument("--mode", choices=MODES, default="curved")
-    parser.add_argument("--bounds", choices=("hull", "rectangle"), default="hull",
-                        help="Coordinate acceleration curved raster bounds (H to switch)")
+    parser.add_argument("--bounds", choices=tuple(BOUNDS), default="triangle",
+                        help="Coordinate acceleration candidate bound: triangle, hull or rectangle (H cycles)")
     parser.add_argument("--level", type=int, default=8)
     parser.add_argument("--fps", type=int, default=120, help="Frame rate cap (0 for uncapped)")
     parser.add_argument("--panel", type=int, default=PANEL, help="Preferred square panel size in pixels")

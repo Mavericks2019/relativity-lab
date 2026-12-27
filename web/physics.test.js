@@ -33,13 +33,20 @@ function checkHull(bounds, [x, y, z]) {
 test("default frame reproduces the 480 px desktop example and the turning point", () => {
   const m = makeModel("coordinate", 0.15, 0.6);
   const px = p => 240 + 240 / Math.tan(Math.PI * fov / 360) * p[0] / p[2];
-  close(m.interval[0], -1.28407748, 1e-6);
-  close(m.interval[1], 2.47079851, 1e-6);
-  assert.deepEqual(m.times, [0, m.interval[1]]);
-  close(px(m.bounds[0][0]), 75.94166, 1e-4);
-  close(px(m.bounds[1][2]), 457.71284, 1e-4);
+  // The direct triangle interval replaces the old sphere interval. The
+  // first contact is at an edge/vertex and the last contact is interior.
+  close(m.interval[0], 0.14847814, 1e-6);
+  close(m.interval[1], 0.6, 1e-6);
+  close(m.times[0], m.interval[0], 1e-8);
+  close(m.times[1], m.interval[1], 1e-8);
+  close(px(m.bounds[0][0]), 76.13542, 1e-4);
+  close(px(m.bounds[1][2]), 407.22232, 1e-4);
   close(px(m.emit(vertices[0])), 76.13542, 1e-4);
   close(px(m.emit([-1.4, 0, 0])), 77.31342, 1e-4);
+  const sphere = makeModel("coordinate", 0.15, 0.6, {timeSource: "sphere"});
+  close(sphere.interval[0], -1.28407748, 1e-6);
+  close(sphere.interval[1], 2.47079851, 1e-6);
+  assert.deepEqual(sphere.interval, sphere.sphereInterval);
 });
 
 for (const [mode, limit] of Object.entries(limits)) {
