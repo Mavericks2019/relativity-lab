@@ -221,8 +221,8 @@ def write_html(g: dict[str, np.ndarray]) -> None:
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Past-light-cone triangle in 2+1 spacetime</title>
 <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
-<style>html,body{{margin:0;height:100%;font-family:system-ui,sans-serif;background:#0b1320;color:#eef6ff}}#plot{{width:100%;height:calc(100vh - 70px)}}header{{height:70px;box-sizing:border-box;padding:11px 20px;background:#101d2e;border-bottom:1px solid #334b65}}h1{{font-size:19px;margin:0 0 4px;color:#f4f8fc}}p{{font-size:12px;margin:0;color:#aabacc}}</style></head>
-<body><header><h1>Past-light-cone intersection of a translating triangle</h1><p>2+1 spacetime view. Bright cyan is the exact curved intersection between the translucent T⁻ and T⁺ triangles. Drag to rotate and use the camera button to save a screenshot.</p></header><div id="plot"></div>
+<style>html,body{{margin:0;height:100%;font-family:system-ui,sans-serif;background:#0b1320;color:#eef6ff}}#plot{{width:100%;height:calc(100vh - 78px)}}header{{height:78px;box-sizing:border-box;padding:10px 20px;background:#101d2e;border-bottom:1px solid #334b65;display:flex;align-items:center;justify-content:space-between;gap:16px}}h1{{font-size:19px;margin:0 0 4px;color:#f4f8fc}}p{{font-size:12px;margin:0;color:#aabacc}}.view-buttons{{display:flex;gap:8px;flex-shrink:0}}.view-buttons button{{border:1px solid #466079;border-radius:5px;background:#182a40;color:#dbe8f5;padding:7px 11px;cursor:pointer}}.view-buttons button.active{{background:#2b5b68;border-color:#56e3c6;color:#fff}}</style></head>
+<body><header><div><h1>Past-light-cone intersection of a translating triangle</h1><p>Bright cyan is the exact curved intersection between the translucent T⁻ and T⁺ triangles. Drag to rotate and use the camera button to save a screenshot.</p></div><div class="view-buttons"><button id="focus-view" class="active">Focus on triangles</button><button id="overview-view">Full cone overview</button></div></header><div id="plot"></div>
 <script>
 const D={data_json};
 const blue='#7ea6ff', gold='#ffc45c', teal='#36e3c6', green='#59d6a3', cone='#93a9bd';
@@ -251,8 +251,16 @@ traces.push(label(D.P.map(p=>p).reduce((a,p)=>[a[0]+p[0]/3,a[1]+p[1]/3,a[2]+p[2]
 traces.push(label(D.Q.map(p=>p).reduce((a,p)=>[a[0]+p[0]/3,a[1]+p[1]/3,a[2]+p[2]/3],[0,0,0]),'T⁺',gold));
 traces.push(label([0,0,0],'observer O','#ff8091'));
 const axis={{titlefont:{{color:'#e3edf7'}},tickfont:{{color:'#b7c8d9'}},gridcolor:'#2c4057',zerolinecolor:'#6a8199',linecolor:'#6a8199',showbackground:true,backgroundcolor:'#0f1b2b'}};
-const layout={{margin:{{l:0,r:0,t:0,b:0}},paper_bgcolor:'#0b1320',plot_bgcolor:'#0b1320',font:{{color:'#e8f1f8'}},scene:{{bgcolor:'#0b1320',xaxis:{{...axis,title:'x · retained spatial coordinate',range:[-3.0,2.7]}},yaxis:{{...axis,title:'z · depth',range:[0,6.0]}},zaxis:{{...axis,title:'t · emission time',range:[-6.2,.35]}},aspectmode:'manual',aspectratio:{{x:1,y:1.25,z:1.10}},camera:{{eye:{{x:1.6,y:1.55,z:1.0}},projection:{{type:'perspective'}}}}}},legend:{{bgcolor:'rgba(10,22,37,.90)',bordercolor:'#466079',borderwidth:1,font:{{size:12,color:'#e8f1f8'}},x:.01,y:.99}},showlegend:true}};
-Plotly.newPlot('plot',traces,layout,{{responsive:true,displaylogo:false,toImageButtonOptions:{{format:'png',filename:'past_light_cone_3d',scale:2}},modeBarButtonsToAdd:['resetCameraDefault3d']}});
+const focusRanges={{x:[-2.7,2.1],y:[3.5,5.8],z:[-6.2,.35]}};
+const overviewRanges={{x:[-3.0,3.0],y:[0,6.0],z:[-6.2,.35]}};
+const layout={{margin:{{l:0,r:0,t:0,b:0}},paper_bgcolor:'#0b1320',plot_bgcolor:'#0b1320',font:{{color:'#e8f1f8'}},scene:{{bgcolor:'#0b1320',xaxis:{{...axis,title:'x · retained spatial coordinate',range:focusRanges.x}},yaxis:{{...axis,title:'z · depth',range:focusRanges.y}},zaxis:{{...axis,title:'t · emission time',range:focusRanges.z}},aspectmode:'manual',aspectratio:{{x:1.25,y:1.0,z:1.10}},camera:{{eye:{{x:1.55,y:1.45,z:1.05}},projection:{{type:'perspective'}}}}}},legend:{{bgcolor:'rgba(10,22,37,.90)',bordercolor:'#466079',borderwidth:1,font:{{size:12,color:'#e8f1f8'}},x:.01,y:.99}},showlegend:true}};
+const config={{responsive:true,displaylogo:false,toImageButtonOptions:{{format:'png',filename:'past_light_cone_3d',scale:2}},modeBarButtonsToAdd:['resetCameraDefault3d']}};
+Plotly.newPlot('plot',traces,layout,config).then(()=>{{
+  const focusButton=document.getElementById('focus-view'), overviewButton=document.getElementById('overview-view');
+  const setView=(ranges,button)=>{{Plotly.relayout('plot',{{'scene.xaxis.range':ranges.x,'scene.yaxis.range':ranges.y,'scene.zaxis.range':ranges.z,'scene.camera.eye':button===focusButton?{{x:1.55,y:1.45,z:1.05}}:{{x:1.6,y:1.55,z:1.0}}}}); focusButton.classList.toggle('active',button===focusButton); overviewButton.classList.toggle('active',button===overviewButton);}};
+  focusButton.addEventListener('click',()=>setView(focusRanges,focusButton));
+  overviewButton.addEventListener('click',()=>setView(overviewRanges,overviewButton));
+}});
 </script></body></html>'''
     (ROOT / "past_light_cone_3d.html").write_text(html, encoding="utf-8")
 
