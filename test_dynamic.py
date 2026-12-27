@@ -69,7 +69,8 @@ class DynamicTests(unittest.TestCase):
                     u = GAMMA * (u - DRIFT*x)
                 q = rotate(q, "z", -rate*u)
             mask = (q[..., 1] >= -1) & (2*np.abs(q[..., 0]) + q[..., 1] <= 1)
-            modes = ("ray", "curved", "hull", "triangle") if motion == "coordinate" else ("ray", "curved")
+            modes = (("ray", "curved", "hull", "triangle", "interp")
+                     if motion == "coordinate" else ("ray", "curved", "interp"))
             for mode in modes:
                 with self.subTest(motion=motion, mode=mode):
                     hit = self.draw(view, mode)
@@ -117,6 +118,26 @@ class DynamicTests(unittest.TestCase):
         self.assertGreater(np.count_nonzero(direct[..., 3]), 0)
         np.testing.assert_array_equal(direct[..., 3] > 0, ref[..., 3] > 0)
         np.testing.assert_allclose(direct, ref, atol=2e-4)
+
+    def test_interpolation_bound_all_motions(self):
+        # The generic two-snapshot bound must remain conservative for every
+        # dynamic model. Linear motion is the zero-curvature fallback.
+        for scene in ("triangle", "cube", "sphere", "knot"):
+            self.renderer.set_mesh(mesh(scene))
+            for motion, rate, time, axis in (
+                    ("linear", .85, 0., "y"),
+                    ("coordinate", .15, .6, "y"),
+                    ("proper", .4, .6, "y"),
+                    ("spin", .5, .4, "y"),
+                    ("combined", .5, -.4, "y")):
+                with self.subTest(scene=scene, motion=motion):
+                    view = self.renderer.view(motion, rate, time, axis=axis,
+                                              drift=DRIFT)
+                    bound = self.draw(view, "interp")
+                    ref = self.draw(view, "ray")
+                    np.testing.assert_array_equal(bound[..., 3] > 0,
+                                                  ref[..., 3] > 0)
+                    np.testing.assert_allclose(bound, ref, atol=2e-4)
 
     def test_coordinate_hull_near_plane(self):
         # A custom close-up puts the apex behind NEAR. Its projection must

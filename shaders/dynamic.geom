@@ -89,6 +89,62 @@ vec2 directTriangleTimes(vec3 a, vec3 b, vec3 c) {
 #endif
 
 vec2 lower, upper;
+
+#ifdef INTERPOLATION_BOUND
+void includePoint(vec3 p);
+// A generic candidate bound from the linear-interpolation remainder.  The
+// world-space acceleration bound is uniform over this face and time window.
+// The eight corners around each endpoint vertex form a cube containing the
+// error ball, so their convex hull covers every point between the two poses.
+float interpolationError(vec3 a, vec3 b, vec3 c, vec2 epochs) {
+    float dt=abs(epochs.y-epochs.x);
+    float M;
+#if MOTION == 1
+    M=abs(rate);
+#elif MOTION == 2
+    float r0=abs(1.0+rate*a.x);
+    float r1=abs(1.0+rate*b.x);
+    float r2=abs(1.0+rate*c.x);
+    float minR=max(min(r0,min(r1,r2)),1e-4);
+    M=abs(rate)/minR;
+#else
+    float ra=length(cross(axis,a));
+    float rb=length(cross(axis,b));
+    float rc=length(cross(axis,c));
+    float rmax=max(ra,max(rb,rc));
+    M=rate*rate*rmax;
+#ifdef BOOST
+    // A boost can amplify the rest-frame displacement. Use a conservative
+    // gamma factor before the final projective candidate calculation.
+    float invGamma=sqrt(max(1e-4,1.0-dot(beta,beta)));
+    // The light-cone parameter used by cameraPosition also varies with the
+    // endpoint perturbation, so one extra gamma factor keeps the projected
+    // bound conservative near a boost.
+    M/=(invGamma*invGamma);
+#endif
+#endif
+    return 0.125*M*dt*dt;
+}
+
+void includeCube(vec3 p, float eps) {
+    for (int i=0;i<8;++i) {
+        vec3 sign=vec3((i&1)==0 ? -1.0 : 1.0,
+                       (i&2)==0 ? -1.0 : 1.0,
+                       (i&4)==0 ? -1.0 : 1.0);
+        includePoint(p+eps*sign);
+    }
+}
+
+void includeInterpolatedFace(vec3 a, vec3 b, vec3 c, vec2 epochs) {
+    float eps=interpolationError(a,b,c,epochs);
+    for (int i=0;i<3;++i) {
+        vec3 q=i==0 ? a : (i==1 ? b : c);
+        includeCube(labPoint(q,epochs.x),eps);
+        includeCube(labPoint(q,epochs.y),eps);
+    }
+}
+#endif
+
 void projectControl(vec3 p) {
     if (p.z <= NEAR) {
         lower=vec2(-1); upper=vec2(1);
@@ -179,6 +235,11 @@ void main() {
 #endif
     vec2 u=reception-bounds;
     lower=vec2(1); upper=vec2(-1);
+#ifdef INTERPOLATION_BOUND
+    // Bound the deviation from the chord joining the two common-time
+    // snapshots by M * dt^2 / 8, then project the expanded endpoint poses.
+    includeInterpolatedFace(a,b,c,u);
+#else
 #if MOTION == 3
     // Each vertex arc lies in the triangle spanned by its endpoints and
     // the tangent intersection. Split long arcs; do not subdivide the mesh.
@@ -230,6 +291,7 @@ void main() {
     includePoint(vec3(pmin.xy,pmax.z));
     includePoint(pmax);
     includePoint(vec3(pmax.xy,pmin.z));
+#endif
 #endif
     lower=max(vec2(-1),lower-0.5/viewport);
     upper=min(vec2(1),upper+0.5/viewport);

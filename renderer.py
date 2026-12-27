@@ -21,12 +21,14 @@ def start_time(motion):
     return .6 if motion in ("coordinate", "proper") else 0.
 
 
-def shader(filename, motion="linear", *, hull=False, triangle=False):
+def shader(filename, motion="linear", *, hull=False, triangle=False, interpolation=False):
     prefix = "#version 450 core\n"
     if hull:
         prefix += "#define SIX_POINT_HULL\n"
     if triangle:
         prefix += "#define DIRECT_TRIANGLE_TIMES\n"
+    if interpolation:
+        prefix += "#define INTERPOLATION_BOUND\n"
     if filename.endswith(".frag"):
         prefix += "#define FRAGMENT\n"
     sources = ["common.glsl"]
@@ -213,13 +215,14 @@ class Renderer:
         """Specialize only the programs in use. Keep them across mesh changes."""
         key = (motion, mode)
         if key not in self.dynamic:
-            vs = {"ray":"fullscreen", "vertex":"vertex", "curved":"tess", "hull":"tess", "triangle":"tess", "tess":"tess"}[mode]
-            fs = {"curved":"dynamic", "hull":"dynamic", "triangle":"dynamic", "ray":"dynamic_ray"}.get(mode,"mesh")
+            vs = {"ray":"fullscreen", "vertex":"vertex", "curved":"tess", "hull":"tess", "triangle":"tess", "interp":"tess", "tess":"tess"}[mode]
+            fs = {"curved":"dynamic", "hull":"dynamic", "triangle":"dynamic", "interp":"dynamic", "ray":"dynamic_ray"}.get(mode,"mesh")
             stages = {}
-            if mode in ("curved", "hull", "triangle"):
+            if mode in ("curved", "hull", "triangle", "interp"):
                 stages["geometry_shader"] = shader("dynamic.geom", motion,
                                                      hull=mode in ("hull", "triangle"),
-                                                     triangle=mode == "triangle")
+                                                     triangle=mode == "triangle",
+                                                     interpolation=mode == "interp")
             if mode == "tess":
                 stages.update(tess_control_shader=shader("tess.tesc", motion),
                               tess_evaluation_shader=shader("tess.tese", motion))
@@ -237,6 +240,10 @@ class Renderer:
             # view() maps zero acceleration to a static linear view.
             if view.motion != "linear" or any(view.beta):
                 raise ValueError("The two-snapshot bounds require coordinate acceleration")
+            mode = "curved"
+        if mode == "interp" and view.motion == "linear":
+            # The linear model already has an analytic six-control-point
+            # candidate in curved.vert. Reuse it as the zero-curvature limit.
             mode = "curved"
         target.fbo.use()
         target.fbo.clear()

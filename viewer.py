@@ -20,7 +20,8 @@ LEFTS = (30, 528, 1026)
 TRACK_X, TRACK_Y, TRACK_RADIUS = 744, 810, 225
 SCENES = {"cube": "立方体", "triangle": "三角形", "sphere": "球面",
           "knot": "三叶结", "dense": "高密度结"}
-MODES = {"vertex": "仅原顶点", "tess": "硬件细分", "curved": "解析曲边"}
+MODES = {"vertex": "仅原顶点", "tess": "硬件细分", "curved": "解析曲边",
+         "interp": "插值误差界"}
 BOUNDS = {
     "rectangle": "包围球 · 矩形",
     "hull": "包围球 · 六点凸包",
@@ -174,12 +175,13 @@ class Viewer:
         button(197, 658, 139, f"每边 {self.level} 段", "tess", self.mode == "tess")
         button(341, 658, 38, "+", "more")
         button(388, 658, 122, curved, "curved", self.mode == "curved")
-        button(528, 658, 122, "表面网格", "grid", self.grid)
-        button(660, 658, 122, "GPU 计时", "timing", self.timing)
-        button(792, 658, 216, "B   返回误差图" if self.comparing else "B   同帧对比",
+        button(518, 658, 122, "插值误差界", "interp", self.mode == "interp")
+        button(650, 658, 122, "表面网格", "grid", self.grid)
+        button(782, 658, 122, "GPU 计时", "timing", self.timing)
+        button(914, 658, 216, "B   返回误差图" if self.comparing else "B   同帧对比",
                "compare", self.comparing)
         if self.comparing:
-            label(1026, 657, "已暂停  ·  改变参数后重新测量，播放时回到误差图", 16, MUTED)
+            label(1140, 657, "已暂停  ·  改变参数后重新测量，播放时回到误差图", 16, MUTED)
         else:
             for x, color, name in [(1026, "#ff3d75", "仅光栅"), (1150, "#19f5e0", "仅光追"),
                                    (1270, "#ffb32e", "越亮，表面位置偏差越大")]:
@@ -195,9 +197,9 @@ class Viewer:
             button(286+i*spacing, 736, spacing-10, text, key, self.scene == key)
         if self.has_bounds_choice:
             label(924, 735, "曲边候选区", 17, MUTED)
-            button(990, 736, 82, "矩形", "rectangle", self.bounds == "rectangle")
-            button(1080, 736, 160, "包围球 · 六点", "hull", self.bounds == "hull")
-            button(1248, 736, 226, "直接三角形 · 六点", "triangle", self.bounds == "triangle")
+            button(990, 736, 82, "矩形", "rectangle", self.raster_mode == "rectangle")
+            button(1080, 736, 160, "包围球 · 六点", "hull", self.raster_mode == "hull")
+            button(1248, 736, 226, "直接三角形 · 六点", "triangle", self.raster_mode == "triangle")
             label(1535, 735, "H  循环", 16, MUTED, anchor="rm")
         elif self.motion == "coordinate":
             label(924, 735, "加速度为零，两个极限位置重合。调节加速度后可切换候选区。", 16, MUTED)
@@ -243,7 +245,7 @@ class Viewer:
         hint = "Shift + ← → 调平移速度     Shift + 0 停平移     0 停转" if self.motion == "combined" else "0 静止"
         if self.has_bounds_choice:
             hint += "     H 循环候选区"
-        label(1506, 861, f"1 / 2 / 3 切换光栅算法     G 网格     T 计时     {hint}", 14, MUTED, anchor="rm")
+        label(1506, 861, f"1 / 2 / 3 / I 切换光栅算法     G 网格     T 计时     {hint}", 14, MUTED, anchor="rm")
         self.ui.write(bg.tobytes())
         self.dirty = False
 
@@ -321,6 +323,7 @@ class Viewer:
                     glfw.KEY_T: "timing", glfw.KEY_B: "compare",
                     glfw.KEY_LEFT_BRACKET: "earlier", glfw.KEY_RIGHT_BRACKET: "later",
                     glfw.KEY_1: "vertex", glfw.KEY_2: "tess", glfw.KEY_3: "curved",
+                    glfw.KEY_I: "interp",
                     glfw.KEY_4: "linear", glfw.KEY_5: "coordinate",
                     glfw.KEY_6: "proper", glfw.KEY_7: "spin",
                     glfw.KEY_8: "combined",
@@ -358,7 +361,8 @@ class Viewer:
         """Freeze a common camera pose; exclude readbacks and UI from GPU times."""
         ras, ref = self.targets
         rows = compare(self.renderer, ras, view, [self.level],
-                       include_bounds=self.has_bounds_choice)
+                       include_bounds=self.has_bounds_choice,
+                       include_interp=True)
         # Comparison passes reused the raster target. Restore the selected pair.
         self.renderer.render(ras, view, self.raster_mode, self.level)
         self.renderer.render(ref, view, "ray")
@@ -381,16 +385,18 @@ class Viewer:
         if self.has_bounds_choice:
             levels.extend([("curved", "曲边 · 包围球矩形"),
                            ("hull", "曲边 · 包围球六点"),
-                           ("triangle", "曲边 · 直接三角形")])
+                           ("triangle", "曲边 · 直接三角形"),
+                           ("interp", "曲边 · 插值误差界")])
         else:
             levels.append(("curved", "静止 · 直边" if self.motion == "coordinate" else "曲边求交"))
+            levels.append(("interp", "曲边 · 插值误差界"))
         levels.append(("ray","BVH 光追"))
         longest = max(row["gpu_ms"] for row in rows) or 1
         for i, (key, name) in enumerate(levels):
             row = by_name[key]
-            # Six rows fit in the 480 px comparison panel when all three
-            # coordinate candidate regions are enabled.
-            y = 119 + (46 if self.has_bounds_choice else 71)*i
+            # Seven rows fit in the 480 px comparison panel with the generic
+            # interpolation-bound candidate included.
+            y = 119 + (40 if self.has_bounds_choice else 56)*i
             color = ACCENT if current == key else WHITE
             label(18, y, name, 17, color, current == key)
             label(237, y, f"{row['gpu_ms']:.4f}", 17, color, anchor="rm")

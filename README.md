@@ -53,6 +53,28 @@ RTX 4070 的一次 1920 × 1080 测量见 [直接三角形窗口基准](output/t
 
 五种运动模式的完整对比见 [all-motion-benchmark-summary.md](output/all-motion-benchmark-summary.md) 和 [原始 CSV](output/all-motion-benchmark-full.csv)。它覆盖匀速平移、恒定坐标加速、恒定固有加速、定轴旋转和平移加旋转，并同时记录原顶点、4 段硬件细分、解析曲边和 BVH 光追。直接三角形和包围球六点只在恒定坐标加速中启用。
 
+### 通用线性插值误差界
+
+新增的「插值误差界」路径适用于所有动态模式。对一个共同的发光时间窗 $[u_0,u_1]$，它取两个端点快照，并使用
+
+$$
+\varepsilon=\frac{M(u_1-u_0)^2}{8},
+\qquad
+M\ge\max\left\|\frac{\partial^2\mathbf p}{\partial u^2}\right\|
+$$
+
+作为线性插值误差上界。每个端点顶点周围的立方体包含这个误差球，投影后形成保守候选矩形，片元阶段仍然使用解析曲边求交。恒定坐标加速取 $M=|a|$，旋转取 $M=\omega^2r_{\perp,\max}$，固有加速使用整个面片的加速度上界，平移加旋转额外使用保守的 boost 放大因子。这个方法覆盖范围通用，候选矩形通常比专门的六点或旋转圆弧包围更宽，因此速度主要取决于运动模式和网格。
+
+桌面版中可以点击「插值误差界」或按 `I` 切换。示例截图见 [插值误差界界面](output/interp-bound.png)。完整测量见 [插值误差界基准汇总](output/interpolation-bound-summary.md) 和 [原始 CSV](output/interpolation-bound-benchmark.csv)。在五个网格的中位数上，匀速、恒定坐标加速、恒定固有加速、定轴旋转和平移加旋转分别为 0.0604、0.9536、1.4840、0.2970 和 0.3628 ms。所有测试帧的覆盖 XOR 均为 0。
+
+这里的实现用轴对齐误差立方体生成投影矩形，属于保守工程实现。平移加旋转中的 boost 使用 $\gamma^2$ 余量，已在测试样本中验证覆盖，但尚未给出一般透视投影下的严格 Lipschitz 证明。任意变形体还需要增加固定时刻面内插值误差的上界。
+
+重新测量可以运行：
+
+```powershell
+.\\.venv\\Scripts\\python.exe benchmark.py --motions all --include-bounds --include-interp --scenes triangle cube sphere knot dense --levels 4 --samples 21 --batch 4 --output output/interpolation-bound-benchmark.csv
+```
+
 [为什么要填满两个三角形之间的区域](figures/acceleration_six_points.png) · [两个相邻像素的内外判断](figures/acceleration_inside_test.png)
 
 ## 三维时空图
