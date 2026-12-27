@@ -32,7 +32,7 @@ Y = 25.0 / 36.0
 B = np.array([
     [0.8, -Y, 1.0],
     [0.8, +Y, 1.0],
-    [0.6, 0.0, 1.0],
+    [0.0, 0.0, 1.0],
 ], dtype=float)
 V = np.array([BETA, 0.0, 0.0], dtype=float)
 
@@ -122,14 +122,14 @@ def make_static(g: dict[str, object]) -> None:
     ax1.set_title("Screen-space projection", loc="left", color="#18324b", fontweight="bold")
     ax1.set_xlabel(r"$u=P_x/P_z$")
     ax1.set_ylabel(r"$v=P_y/P_z$")
-    ax1.set_xlim(-0.27, 0.05)
+    ax1.set_xlim(-1.45, 0.08)
     ax1.set_ylim(-0.82, 0.82)
     ax1.set_aspect("equal")
     ax1.grid(True, alpha=0.28)
     ax1.legend(loc="upper left", fontsize=8.5, frameon=True)
 
     fig.suptitle("A real curved edge leaves the axis-aligned bounding box of the straight triangle", fontsize=15, color="#18324b", fontweight="bold", y=.98)
-    fig.text(.5, .015, r"$\beta=(0.8,0,0)$, $B_1=(0.8,-25/36,1)$, $B_2=(0.8,25/36,1)$, $B_3=(0.6,0,1)$.  The endpoints have $u=-5/27$, while the true midpoint has $u=0$.", ha="center", fontsize=9.5, color="#566d79")
+    fig.text(.5, .015, r"$\beta=(0.8,0,0)$, $B_1=(0.8,-25/36,1)$, $B_2=(0.8,25/36,1)$, $B_3=(0,0,1)$.  The endpoints have $u=-5/27$, while the true midpoint has $u=0$.", ha="center", fontsize=9.5, color="#566d79")
     fig.savefig(FIGURES / "curved_edge_outside_bbox.png", dpi=240, bbox_inches="tight")
     fig.savefig(FIGURES / "curved_edge_outside_bbox.pdf", bbox_inches="tight")
     plt.close(fig)
@@ -165,7 +165,7 @@ const b=D.bbox; traces.push({{type:'scatter',mode:'lines',x:[b[0],b[1],b[1],b[0]
 for (let i=0;i<D.edges.length;i++) {{const e=D.edges[i];traces.push({{type:'scatter',mode:'lines',x:e.map(p=>p[0]),y:e.map(p=>p[1]),line:{{color:i===0?'#bf4b55':'#087f7b',width:i===0?5:3}},name:i===0?'bulging exact edge':'exact curved boundary'}});}}
 traces.push({{type:'scatter',mode:'markers+text',x:tri.map(p=>p[0]),y:tri.map(p=>p[1]),text:['P1','P2','P3'],textposition:'top center',marker:{{color:'#18324b',size:9}},name:'observed vertices'}});
 traces.push({{type:'scatter',mode:'markers+text',x:[D.midpoint[0]],y:[D.midpoint[1]],text:['exact midpoint M'],textposition:'top right',marker:{{color:'#bf4b55',size:12,line:{{color:'#fff',width:2}}}},name:'outside-box midpoint'}});
-const layout={{margin:{{l:70,r:20,t:10,b:60}},xaxis:{{title:'u = P_x / P_z',range:[-0.27,0.05],zeroline:true,gridcolor:'#d5e1e5'}},yaxis:{{title:'v = P_y / P_z',range:[-0.82,0.82],scaleanchor:'x',scaleratio:1,gridcolor:'#d5e1e5'}},legend:{{orientation:'h',y:1.12}},annotations:[{{x:D.midpoint[0],y:D.midpoint[1],text:'outside bbox by 5/27<br>= 30 pixels at f=162',showarrow:true,arrowcolor:'#bf4b55',ax:90,ay:-50}}]}};
+const layout={{margin:{{l:70,r:20,t:10,b:60}},xaxis:{{title:'u = P_x / P_z',range:[-1.45,0.08],zeroline:true,gridcolor:'#d5e1e5'}},yaxis:{{title:'v = P_y / P_z',range:[-0.82,0.82],scaleanchor:'x',scaleratio:1,gridcolor:'#d5e1e5'}},legend:{{orientation:'h',y:1.12}},annotations:[{{x:D.midpoint[0],y:D.midpoint[1],text:'outside bbox by 5/27<br>= 30 pixels at f=162',showarrow:true,arrowcolor:'#bf4b55',ax:90,ay:-50}}]}};
 Plotly.newPlot('plot',traces,layout,{{responsive:true,displaylogo:false}});
 </script></body></html>'''
     (ROOT / "curved_edge_counterexample.html").write_text(html, encoding="utf-8")
