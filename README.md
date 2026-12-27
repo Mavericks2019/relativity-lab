@@ -1,6 +1,6 @@
 # 过去光锥与运动三角网格
 
-[研究报告与选刊建议（PDF）](output/pdf/lightcone-study.pdf) · [论文提纲与复现说明](research.md) · [旋转实验汇总](rotation-summary.csv) · [独立 CPU 验证](rotation-validation.csv)
+[研究报告与选刊建议（PDF）](output/pdf/lightcone-study.pdf) · [论文提纲与复现说明](research.md) · [Related Works LaTeX draft](related_works.tex) · [旋转实验汇总](rotation-summary.csv) · [独立 CPU 验证](rotation-validation.csv)
 
 [六点推导 LaTeX](six_point_derivation.tex) · [已编译 PDF](output/pdf/six_point_derivation.pdf) · [六点动画](paper_figures/six_point_explainer.gif)
 
