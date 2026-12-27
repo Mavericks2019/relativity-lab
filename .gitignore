@@ -19,3 +19,9 @@ Thumbs.db
 
 # Reproducible package archives generated locally
 output/*.zip
+
+# LaTeX auxiliary files
+*.aux
+*.out
+*.toc
+*.synctex.gz
