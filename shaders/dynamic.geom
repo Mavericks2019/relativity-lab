@@ -123,7 +123,17 @@ float interpolationError(vec3 a, vec3 b, vec3 c, vec2 epochs) {
     M/=(invGamma*invGamma);
 #endif
 #endif
-    return 0.125*M*dt*dt;
+    float eps=0.125*M*dt*dt;
+#if MOTION == 2
+    // Born acceleration also bends a material edge at a common epoch because
+    // labPoint is nonlinear in q.x. Bound that spatial interpolation error
+    // with the second q.x derivative over the whole face.
+    float qWidth=max(a.x,max(b.x,c.x))-min(a.x,min(b.x,c.x));
+    float umax=max(abs(epochs.x),abs(epochs.y));
+    float spatialK=abs(rate)*pow(abs(rate*umax),2.0)/(minR*minR*minR);
+    eps+=0.125*spatialK*qWidth*qWidth;
+#endif
+    return eps;
 }
 
 void includeCube(vec3 p, float eps) {
