@@ -341,7 +341,10 @@ class Viewer:
             return
         w, h = glfw.get_window_size(window)
         mx, my = glfw.get_cursor_pos(window)
-        x, y = mx * WIDTH / w, my * HEIGHT / h
+        ox, oy, _, _, scale = self.layout(w, h)
+        x, y = (mx - ox) / scale, (my - oy) / scale
+        if x < 0 or y < 0 or x > WIDTH or y > HEIGHT:
+            return
         if abs(x - TRACK_X) <= TRACK_RADIUS + 12 and TRACK_Y-21 <= y <= TRACK_Y+40:
             self.dragging = True
             self.drag(window, mx, my)
@@ -353,9 +356,20 @@ class Viewer:
 
     def drag(self, window, x, y):
         if self.dragging:
-            dx = x * WIDTH / max(1, glfw.get_window_size(window)[0]) - TRACK_X
+            ww, wh = glfw.get_window_size(window)
+            ox, oy, _, _, scale = self.layout(ww, wh)
+            dx = (x - ox) / scale - TRACK_X
             precision = 2 if self.motion == "linear" else 3
             self.set_value(round(dx * self.maximum / TRACK_RADIUS, precision))
+
+    @staticmethod
+    def layout(width, height):
+        """Fit the fixed design canvas without stretching it when maximized."""
+        scale = min(width / WIDTH, height / HEIGHT)
+        content_w, content_h = round(WIDTH * scale), round(HEIGHT * scale)
+        origin_x = (width - content_w) // 2
+        origin_y = (height - content_h) // 2
+        return origin_x, origin_y, content_w, content_h, scale
 
     def show_comparison(self, view):
         """Freeze a common camera pose; exclude readbacks and UI from GPU times."""
@@ -464,7 +478,8 @@ class Viewer:
     def draw(self, dt):
         ctx = self.ctx
         w, h = glfw.get_framebuffer_size(self.win)
-        side = max(1, round(w * PANEL / WIDTH))
+        ox, oy, cw, ch, scale = self.layout(w, h)
+        side = max(1, round(PANEL * scale))
         if not self.targets or self.targets[0].size != (side, side):
             for target in self.targets:
                 target.release()
@@ -484,14 +499,16 @@ class Viewer:
             self.draw_geometry(view)
         ras, ref = self.targets
         ctx.screen.use()
-        ctx.viewport = (0, 0, w, h)
+        ctx.screen.clear(0.067, 0.098, 0.145, 1.0)
+        ctx.viewport = (ox, oy, cw, ch)
         self.ui.use(0)
-        self.overlay["viewport"].value = (w, h)
+        self.overlay["viewport"].value = (cw, ch)
+        self.overlay["origin"].value = (ox, oy)
         self.background.render(vertices=3)
         for i, x in enumerate(LEFTS):
             if i == 2 and self.comparing and not self.dragging:
                 break
-            rect = (round(x*w/WIDTH), h-round(TOP*h/HEIGHT)-side, side, side)
+            rect = (ox + round(x*scale), oy + ch-round(TOP*scale)-side, side, side)
             self.renderer.show(ctx.screen, rect, ras, ref, i, self.grid)
 
     def run(self, args):
