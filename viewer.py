@@ -28,7 +28,6 @@ PARAMETERS = {"linear": ("速度", "c"), "coordinate": ("坐标加速度", ""),
               "combined": ("共动系角速度", "")}
 DESCRIPTIONS = {
     "linear": "沿运动方向发生长度收缩。相机在 t = 0 看到物体中心经过画面中央。",
-    "coordinate": "相机系中各点加速度相同，形状不变。t = 0 时看到的中心瞬时静止。",
     "proper": "固有加速度随位置变化以保持刚性。t = 0 时看到的中心瞬时静止。",
     "spin": "转轴通过中心，边缘线速度低于光速。角速度按每单位时间的弧度计。",
 }
@@ -60,6 +59,7 @@ class Viewer:
         if args.scene not in self.scenes:
             self.scenes[args.scene] = "OBJ"
         self.mode, self.level = args.mode, args.level
+        self.bounds = args.bounds
         self.targets = []
         self.motion, self.axis, self.angle = args.motion, args.axis, args.angle
         self.drift = args.drift
@@ -102,6 +102,17 @@ class Viewer:
         self.value = self.values[self.motion] = min(self.maximum, max(-self.maximum, value))
         self.dirty = True
 
+    @property
+    def has_bounds_choice(self):
+        # Zero acceleration uses the static renderer, with no moving bounds.
+        return self.motion == "coordinate" and self.value != 0
+
+    @property
+    def raster_mode(self):
+        if self.has_bounds_choice and self.mode == "curved" and self.bounds == "hull":
+            return "hull"
+        return self.mode
+
     def draw_ui(self):
         # Cached while playing. GPU timing labels are separate texture patches.
         bg = Image.new("RGB", (WIDTH, HEIGHT), BACKGROUND)
@@ -124,20 +135,26 @@ class Viewer:
         draw.arc((31, 20, 66, 34), 0, 180, ACCENT, 2)
         label(82, 40, "过去光锥", 27, WHITE, True)
         label(215, 42, "相对论成像   /   c = 1", 17, MUTED)
-        button(386, 41, 59, "−0.1", "earlier")
-        clock = f"t = {self.time:+.2f}" if not self.play or self.snapshot else "播放中"
-        label(504, 41, clock, 17, WHITE, anchor="mm")
-        button(562, 41, 59, "+0.1", "later")
-        for i, (key, text) in enumerate(self.scenes.items()):
-            button(640+i*115, 41, 106, text, key, self.scene == key)
+        for i, (key, name) in enumerate(MOTIONS.items()):
+            x = 410 + i*184
+            active = self.motion == key
+            if active:
+                draw.rounded_rectangle((x, 11, x+176, 77), radius=9, fill="#152f38")
+                draw.rectangle((x, 77, x+176, 80), fill=ACCENT)
+            label(x+88, 42, f"{i+4}   {name}", 18, ACCENT if active else WHITE, active, "mm")
+            self.buttons.append(((x, 11, x+176, 80), key))
         label(1505, 40, f"{self.renderer.count:,}  个三角形", 17, MUTED, anchor="rm")
 
         curved = "解析曲边" if self.motion == "linear" else "曲边求交"
         raster = curved if self.mode == "curved" else MODES[self.mode]
+        if self.has_bounds_choice and self.mode == "curved":
+            raster = "六点凸包" if self.bounds == "hull" else "候选矩形"
         solver = {"linear": "直线求交", "coordinate": "二次求根",
                   "proper": "二次求根", "spin": "数值求根", "combined": "数值求根"}[self.motion]
         if self.value == 0:
             solver = "直线求交"
+            if self.motion == "coordinate" and self.mode == "curved":
+                raster = "静止 · 直边"
         third = ("同帧对比", "GPU 几何耗时与误差") if self.comparing else ("几何误差", "与光追逐像素比较")
         for i, (name, sub) in enumerate((("光锥光栅化", raster),
                                           ("BVH 光追", solver),
@@ -154,7 +171,7 @@ class Viewer:
         button(388, 658, 122, curved, "curved", self.mode == "curved")
         button(528, 658, 122, "表面网格", "grid", self.grid)
         button(660, 658, 122, "GPU 计时", "timing", self.timing)
-        button(792, 658, 216, "B   返回误差图" if self.comparing else "B   同帧对比四种算法",
+        button(792, 658, 216, "B   返回误差图" if self.comparing else "B   同帧对比",
                "compare", self.comparing)
         if self.comparing:
             label(1026, 657, "已暂停  ·  改变参数后重新测量，播放时回到误差图", 16, MUTED)
@@ -164,10 +181,21 @@ class Viewer:
                 draw.ellipse((x, 652, x+11, 663), fill=color)
                 label(x+20, 657, name, 16)
 
-        label(30, 735, "运动模型", 18, MUTED)
-        for i, (key, name) in enumerate(MOTIONS.items()):
-            button(126 + i*154, 736, 144, f"{i+4}  {name}", key, self.motion == key)
-        if self.motion == "combined":
+        button(30, 736, 58, "−0.1", "earlier")
+        clock = f"t = {self.time:+.2f}" if not self.play or self.snapshot else "播放中"
+        label(147, 736, clock, 17, WHITE, anchor="mm")
+        button(207, 736, 58, "+0.1", "later")
+        spacing = 620 // len(self.scenes)
+        for i, (key, text) in enumerate(self.scenes.items()):
+            button(286+i*spacing, 736, spacing-10, text, key, self.scene == key)
+        if self.has_bounds_choice:
+            label(924, 735, "曲边候选区", 17, MUTED)
+            button(1036, 736, 107, "矩形", "rectangle", self.raster_mode == "curved")
+            button(1153, 736, 232, "两个三角形 · 六点凸包", "hull", self.raster_mode == "hull")
+            label(1506, 735, "H  切换", 16, MUTED, anchor="rm")
+        elif self.motion == "coordinate":
+            label(924, 735, "加速度为零，两个极限位置重合。调节加速度后可切换候选区。", 16, MUTED)
+        elif self.motion == "combined":
             label(924, 735, "沿 X 轴平移", 17, MUTED)
             button(1036, 736, 39, "−", "drift_down")
             label(1132, 735, f"{self.drift:+.2f} c", 20, ACCENT, True, "mm")
@@ -204,6 +232,8 @@ class Viewer:
             button(1268, cy, 140, "沿 +X", "positive", self.value > 0)
         button(1418, cy, 88, "停转" if self.motion == "combined" else "静止", "stop", self.value == 0)
         label(30, 861, "空格 播放或暂停     ← → 调参     [ ] 时间步进     R 居中     Esc 退出", 14, MUTED)
+        if self.motion == "coordinate":
+            label(800, 861, "各点的坐标加速度相同，t = 0 时看到的中心瞬时静止。", 14, MUTED, anchor="mm")
         hint = "Shift + ← → 调平移速度     Shift + 0 停平移     0 停转" if self.motion == "combined" else "0 静止"
         label(1506, 861, f"1 / 2 / 3 切换光栅算法     G 网格     T 计时     {hint}", 14, MUTED, anchor="rm")
         self.ui.write(bg.tobytes())
@@ -221,6 +251,9 @@ class Viewer:
                 self.update_range()
         elif action in MODES:
             self.mode = action
+        elif action in ("rectangle", "hull") and self.has_bounds_choice:
+            self.bounds = action
+            self.mode = "curved"
         elif action in ("less", "more"):
             n = self.level * 2 if action == "more" else self.level // 2
             self.level = min(self.limit, max(2, n))
@@ -272,6 +305,8 @@ class Viewer:
         elif key in (glfw.KEY_RIGHT, glfw.KEY_LEFT):
             step = .01 if self.motion == "linear" else max(.001, round(self.maximum / 100, 3))
             self.set_value(round(self.value + (step if key == glfw.KEY_RIGHT else -step), 3))
+        elif action == glfw.PRESS and key == glfw.KEY_H and self.has_bounds_choice:
+            self.act("rectangle" if self.raster_mode == "hull" else "hull")
         elif action == glfw.PRESS:
             keys = {glfw.KEY_SPACE: "play", glfw.KEY_R: "reset", glfw.KEY_G: "grid",
                     glfw.KEY_T: "timing", glfw.KEY_B: "compare",
@@ -313,12 +348,12 @@ class Viewer:
     def show_comparison(self, view):
         """Freeze a common camera pose; exclude readbacks and UI from GPU times."""
         ras, ref = self.targets
-        rows = compare(self.renderer, ras, view, [self.level])
+        rows = compare(self.renderer, ras, view, [self.level], include_hull=self.has_bounds_choice)
         # Comparison passes reused the raster target. Restore the selected pair.
-        self.renderer.render(ras, view, self.mode, self.level)
+        self.renderer.render(ras, view, self.raster_mode, self.level)
         self.renderer.render(ref, view, "ray")
         by_name = {row['mode']: row for row in rows}
-        current = f"tess{self.level}" if self.mode=="tess" else self.mode
+        current = f"tess{self.level}" if self.mode=="tess" else self.raster_mode
         if self.timing:
             self.write_times([by_name[current]["gpu_ms"], by_name["ray"]["gpu_ms"]])
         panel = Image.new("RGB", (PANEL, PANEL), "#0d1725")
@@ -332,12 +367,16 @@ class Viewer:
         label(18, 77, "算法", 16, MUTED)
         for x, heading in [(237,"耗时 ms"),(346,"覆盖差 px"),(460,"位置差 P99")]:
             label(x, 77, heading, 16, MUTED, anchor="rm")
-        levels = [("vertex","仅原顶点"),(f"tess{self.level}", f"每边 {self.level} 段"),
-                  ("curved","曲边求交"),("ray","BVH 光追")]
+        levels = [("vertex","仅原顶点"),(f"tess{self.level}", f"每边 {self.level} 段")]
+        if self.has_bounds_choice:
+            levels.extend([("curved", "曲边 · 矩形"), ("hull", "曲边 · 六点凸包")])
+        else:
+            levels.append(("curved", "静止 · 直边" if self.motion == "coordinate" else "曲边求交"))
+        levels.append(("ray","BVH 光追"))
         longest = max(row["gpu_ms"] for row in rows) or 1
         for i, (key, name) in enumerate(levels):
             row = by_name[key]
-            y = 119 + 71*i
+            y = 119 + (56 if self.has_bounds_choice else 71)*i
             color = ACCENT if current == key else WHITE
             label(18, y, name, 17, color, current == key)
             label(237, y, f"{row['gpu_ms']:.4f}", 17, color, anchor="rm")
@@ -361,7 +400,7 @@ class Viewer:
 
         def pair(queries=(nullcontext(), nullcontext())):
             with queries[0]:
-                self.renderer.render(ras, view, self.mode, self.level)
+                self.renderer.render(ras, view, self.raster_mode, self.level)
             with queries[1]:
                 self.renderer.render(ref, view, "ray")
 
@@ -484,7 +523,7 @@ class Viewer:
                 active.append(ready - begin)
                 if end - measured >= args.measure:
                     print(self.ctx.info["GL_RENDERER"], glfw.get_framebuffer_size(self.win),
-                          "panel", self.targets[0].size, self.scene, self.motion, self.mode,
+                          "panel", self.targets[0].size, self.scene, self.motion, self.raster_mode,
                           f"{len(durations)} frames, {1/np.mean(durations):.1f} fps,"
                           f" p95 {1000*np.percentile(durations, 95):.3f} ms,"
                           f" p95 before cap {1000*np.percentile(active, 95):.3f} ms")
@@ -510,8 +549,10 @@ def main():
     parser.add_argument("--angle", type=int, choices=(0, 30, -30), default=0, help="Linear motion angle in degrees")
     parser.add_argument("--time", type=float, help="Reception time in [-2.5, 2.5], unrestricted for spin")
     parser.add_argument("--no-timing", action="store_true", help="Disable GPU pass timers")
-    parser.add_argument("--compare", action="store_true", help="Pause and measure all four methods")
+    parser.add_argument("--compare", action="store_true", help="Pause and compare all applicable methods")
     parser.add_argument("--mode", choices=MODES, default="curved")
+    parser.add_argument("--bounds", choices=("hull", "rectangle"), default="hull",
+                        help="Coordinate acceleration curved raster bounds (H to switch)")
     parser.add_argument("--level", type=int, default=8)
     parser.add_argument("--fps", type=int, default=120, help="Frame rate cap (0 for uncapped)")
     parser.add_argument("--panel", type=int, default=PANEL, help="Preferred square panel size in pixels")

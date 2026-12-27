@@ -7,7 +7,7 @@ import numpy as np
 
 from meshes import mesh
 from independent_rotation import Case, cpu_reference
-from renderer import DISTANCE as D, Renderer, Target
+from renderer import DISTANCE as D, Renderer, Target, View
 
 
 W, H = 151, 103
@@ -69,12 +69,45 @@ class DynamicTests(unittest.TestCase):
                     u = GAMMA * (u - DRIFT*x)
                 q = rotate(q, "z", -rate*u)
             mask = (q[..., 1] >= -1) & (2*np.abs(q[..., 0]) + q[..., 1] <= 1)
-            for mode in ("ray", "curved"):
+            modes = ("ray", "curved", "hull") if motion == "coordinate" else ("ray", "curved")
+            for mode in modes:
                 with self.subTest(motion=motion, mode=mode):
                     hit = self.draw(view, mode)
                     np.testing.assert_array_equal(hit[..., 3] > 0, mask)
                     np.testing.assert_allclose(hit[mask, :3], q[mask], atol=1e-5)
                     np.testing.assert_allclose(hit[mask, 3], D, atol=2e-6)
+
+    def test_coordinate_hull(self):
+        # Include a reversal inside the emission interval, both acceleration
+        # signs, monotone displacement at the time limits, and the static case.
+        for scene in ("triangle", "cube", "sphere", "knot"):
+            self.renderer.set_mesh(mesh(scene))
+            for rate, time in ((.15, .6), (-.15, .6), (.15, -2.5), (-.15, 2.5), (0, 0)):
+                with self.subTest(scene=scene, rate=rate, time=time):
+                    view = self.renderer.view("coordinate", rate, time)
+                    hit = self.draw(view, "hull")
+                    np.testing.assert_array_equal(hit, self.draw(view, "curved"))
+                    ref = self.draw(view, "ray")
+                    np.testing.assert_array_equal(hit[..., 3] > 0, ref[..., 3] > 0)
+                    np.testing.assert_allclose(hit, ref, atol=2e-4)
+
+    def test_coordinate_hull_near_plane(self):
+        # A custom close-up puts the apex behind NEAR. Its projection must
+        # be clipped per pixel, rather than dropping the entire face.
+        self.renderer.set_mesh([[[0, 0, -.12], [.1, -.1, .05], [-.1, -.1, .05]]])
+        view = View((0., 0., 0.), (0., 0., .15), motion="coordinate", rate=.08,
+                    reception=.18, light_range=(.001, .6))
+        hit = self.draw(view, "hull")
+        z = hit[..., 3]
+        self.assertGreater(np.count_nonzero(z), 0)
+        self.assertGreaterEqual(z[z > 0].min(), .05)
+        np.testing.assert_allclose(hit, self.draw(view, "ray"), atol=2e-4)
+
+    def test_coordinate_hull_rejects_other_motions(self):
+        self.renderer.set_mesh(mesh("triangle"))
+        for motion in ("linear", "proper", "spin", "combined"):
+            with self.subTest(motion=motion), self.assertRaises(ValueError):
+                self.draw(self.renderer.view(motion), "hull")
 
     def test_emission_and_occlusion(self):
         self.renderer.set_mesh(mesh("cube"))

@@ -1,7 +1,11 @@
-// One conservative candidate rectangle per moving triangle. The source
+// One conservative candidate strip per moving triangle. The source
 // vertex shader passes unmodified material-space positions.
 layout(triangles) in;
+#ifdef SIX_POINT_HULL
+layout(triangle_strip, max_vertices=8) out;
+#else
 layout(triangle_strip, max_vertices=4) out;
+#endif
 flat out vec3 A, B, C;
 flat out vec2 times;
 flat out float originalID;
@@ -45,6 +49,59 @@ void includePoint(vec3 p) {
 #endif
 }
 
+void emitCandidate(vec2 xy, vec2 bounds) {
+    // Geometry outputs are undefined after each EmitVertex().
+    A=gl_in[0].gl_Position.xyz;
+    B=gl_in[1].gl_Position.xyz;
+    C=gl_in[2].gl_Position.xyz;
+    originalID=float(gl_PrimitiveIDIn+1);
+    times=bounds;
+    gl_Position=vec4(xy,0,1);
+    EmitVertex();
+}
+
+#ifdef SIX_POINT_HULL
+// Pure X translation preserves projected y. Each vertex sweeps a horizontal
+// segment. Negating the right endpoint lets both sides use the same min tests.
+vec3 projectedRow(vec3 q, vec2 epochs) {
+    vec3 left=labPoint(q,epochs.x), right=labPoint(q,epochs.y);
+    return vec3(left.x,-right.x,left.y)*(2.0*focal/viewport.xxy)/left.z;
+}
+
+void orderByY(inout vec3 a, inout vec3 b) {
+    if (a.z>b.z) { vec3 tmp=a; a=b; b=tmp; }
+}
+
+// Pad each boundary by a quarter pixel in both axes. The outside tip occurs
+// twice, once shifted down with the lower edges and once up with the upper.
+vec2 paddedVertex(vec3 x, vec3 y, int index, float side, vec2 pad) {
+    int tip=x.x<=min(x.y,x.z) ? 0 : (x.y<=x.z ? 1 : 2);
+    int i=index>tip ? index-1 : index;
+    return vec2(side*(x[i]-pad.x), y[i]+(index>tip ? pad.y : -pad.y));
+}
+
+void emitHull(vec3 bottom, vec3 middle, vec3 top, vec2 bounds) {
+    // At the middle y the hull extends at least as far as the chord linking
+    // the two outer rows. Handle a horizontal triangle edge on either end.
+    float fraction=(middle.z-bottom.z)/(top.z-bottom.z);
+    middle.xy=min(middle.xy,mix(bottom.xy,top.xy,fraction));
+    if (middle.z==bottom.z) bottom.xy=middle.xy;
+    if (middle.z==top.z) top.xy=middle.xy;
+    vec3 left=vec3(bottom.x,middle.x,top.x);
+    vec3 right=vec3(bottom.y,middle.y,top.y);
+    vec3 y=vec3(bottom.z,middle.z,top.z);
+    vec2 pad=0.5/viewport;
+    if (min(min(left.x,left.y),left.z)>1.+pad.x ||
+        min(min(right.x,right.y),right.z)>1.+pad.x ||
+        bottom.z>1.+pad.y || top.z< -1.-pad.y) return;
+    for (int i=0;i<4;++i) {
+        emitCandidate(paddedVertex(left,y,i,1.,pad),bounds);
+        emitCandidate(paddedVertex(right,y,i,-1.,pad),bounds);
+    }
+    EndPrimitive();
+}
+#endif
+
 void main() {
     vec3 a=gl_in[0].gl_Position.xyz;
     vec3 b=gl_in[1].gl_Position.xyz;
@@ -79,13 +136,33 @@ void main() {
         }
     }
 #else
+    // The extremal displacements occur at the largest and smallest |u|.
+    // The latter is zero if the face reverses direction within this interval.
+    float minAbsU=abs(clamp(0.0,u.y,u.x)), maxAbsU=max(abs(u.x),abs(u.y));
+    vec2 epochs=rate>0.0 ? vec2(minAbsU,maxAbsU) : vec2(maxAbsU,minAbsU);
+#ifdef SIX_POINT_HULL
+    // Every intermediate translation is between these two poses. Positive
+    // depth keeps the projected sweep in the hull of the six projected points.
+    if (min(min(a.z,b.z),c.z)+center.z>NEAR) {
+        vec3 bottom=projectedRow(a,epochs);
+        vec3 middle=projectedRow(b,epochs);
+        vec3 top=projectedRow(c,epochs);
+        orderByY(bottom,middle);
+        orderByY(middle,top);
+        orderByY(bottom,middle);
+        if (top.z>bottom.z) {
+            emitHull(bottom,middle,top,bounds);
+            return;
+        }
+    }
+    // Near-plane crossings and flat projections use the rectangle fallback.
+#endif
     // y/z is unchanged. The displaced x is monotone in original x and
     // monotone in |u| for either sign of acceleration. Bound both ratios
     // with the enclosing box at the extreme values of |u|.
     vec3 qmin=min(a,min(b,c)), qmax=max(a,max(b,c));
-    float small=abs(clamp(0.0,u.y,u.x)), large=max(abs(u.x),abs(u.y));
-    vec3 pmin=labPoint(qmin,rate>0.0 ? small : large);
-    vec3 pmax=labPoint(qmax,rate>0.0 ? large : small);
+    vec3 pmin=labPoint(qmin,epochs.x);
+    vec3 pmax=labPoint(qmax,epochs.y);
     includePoint(pmin);
     includePoint(vec3(pmin.xy,pmax.z));
     includePoint(pmax);
@@ -95,12 +172,8 @@ void main() {
     upper=min(vec2(1),upper+0.5/viewport);
     if (any(greaterThanEqual(lower,upper))) return;
     for (int corner=0;corner<4;++corner) {
-        A=a; B=b; C=c;
-        originalID=float(gl_PrimitiveIDIn+1);
-        times=bounds;
-        gl_Position=vec4((corner&1)==0 ? lower.x : upper.x,
-                         (corner&2)==0 ? lower.y : upper.y,0,1);
-        EmitVertex();
+        emitCandidate(vec2((corner&1)==0 ? lower.x : upper.x,
+                           (corner&2)==0 ? lower.y : upper.y),bounds);
     }
     EndPrimitive();
 }
