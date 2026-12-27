@@ -20,6 +20,29 @@
 .\.venv\Scripts\python.exe visualize_past_light_cone_3d.py
 ```
 
+### 直线加速的物理图
+
+[可旋转的直线加速时空图](coordinate_acceleration_spacetime.html)、[高清静态图](figures/coordinate_acceleration_spacetime.png) 和 [矢量图](figures/coordinate_acceleration_spacetime.pdf) 使用同一个原始三角形，展示 $t=0$、$t=-2$、$t=-4$ 的同步物理快照、三个顶点的抛物线世界线、过去光锥，以及逐点求交得到的真实曲边。
+
+图中采用恒定坐标加速度模型
+
+$$
+\mathbf p(\lambda,t)=\mathbf B(\lambda)+\tfrac12 a t^2\mathbf e_x,
+\qquad a=0.12,
+$$
+
+并选择 $t=0$ 时观察者接收光线。每个材料点的发光时刻由
+
+$$
+\left\|\mathbf B(\lambda)+\tfrac12 a t^2\mathbf e_x\right\|=-t
+$$
+
+求得。这个模型适合有限的亚光速时间段，长时间外推会使速度超过光速。重新生成图件可以运行
+
+```powershell
+python visualize_coordinate_acceleration.py
+```
+
 ## 直边包围盒的具体反例
 
 [交互式反例网页](curved_edge_counterexample.html)、[高清图](figures/curved_edge_outside_bbox.png) 和 [矢量图](figures/curved_edge_outside_bbox.pdf) 展示了真实曲边越过 $T^-$ 直边三角形的轴对齐包围盒。
