@@ -51,6 +51,8 @@ $$
 
 RTX 4070 的一次 1920 × 1080 测量见 [直接三角形窗口基准](output/triangle-window-benchmark.csv)。在这组样本中，三角形、立方体、球面、三叶结和高密度结的直接方案分别为 0.1516、0.5420、0.8632、1.0596 和 2.1286 ms，均与 BVH 光追覆盖一致。数值会随显卡、驱动、分辨率和网格改变。
 
+五种运动模式的完整对比见 [all-motion-benchmark-summary.md](output/all-motion-benchmark-summary.md) 和 [原始 CSV](output/all-motion-benchmark-full.csv)。它覆盖匀速平移、恒定坐标加速、恒定固有加速、定轴旋转和平移加旋转，并同时记录原顶点、4 段硬件细分、解析曲边和 BVH 光追。直接三角形和包围球六点只在恒定坐标加速中启用。
+
 [为什么要填满两个三角形之间的区域](figures/acceleration_six_points.png) · [两个相邻像素的内外判断](figures/acceleration_inside_test.png)
 
 ## 三维时空图
